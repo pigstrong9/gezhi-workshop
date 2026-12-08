@@ -4,6 +4,10 @@
 
 **入口：`index.html`**（双击即可，无需安装、无需联网、无需后端）。
 
+**在线版（GitHub Pages）**：https://pigstrong9.github.io/gezhi-workshop/
+
+> Windows 用户从网页版下载的导出文件可能被浏览器标记为 Internet 区域，打开时提示「Internet 安全设置阻止打开一个或多个文件」。文件本身正常，右键文件 → 属性 → 勾选「解除锁定」，或 PowerShell 执行 `Unblock-File -LiteralPath "文件路径"` 即可。需要完全无此标记时，下载源码并双击本地 `index.html` 使用。
+
 ---
 
 ## 一、运行方式
