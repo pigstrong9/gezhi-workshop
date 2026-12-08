@@ -15,7 +15,9 @@
     selectTool: false,
     selection: null,
     currentPage: 0,
-    lastType: 0
+    lastType: 0,
+    /* 最近一次「保存项目 / 导入项目」时的文档快照，用于离开页面提示 */
+    savedSnapshot: null
   };
 
   function toast(msg) {
@@ -38,6 +40,18 @@
   function save() {
     GZ.Store.save(state.doc);
     setStatus('已自动保存');
+  }
+
+  /* 浏览器本地自动保存不等于「已提交」：只有导出 JSON 项目才算明确提交。
+   * 用快照比较判断是否有未提交修改，避免漏标多处 mutation。 */
+  function markSaved() { state.savedSnapshot = JSON.stringify(state.doc); }
+  function isDirty() {
+    return !!state.doc && JSON.stringify(state.doc) !== state.savedSnapshot;
+  }
+  function saveProject() {
+    GZ.Store.exportJSON(state.doc);
+    markSaved();
+    toast('JSON 项目已保存');
   }
 
   function commit(mutator, opts) {
@@ -383,14 +397,12 @@
       GZ.Store.importJSON(file, function (err, doc) {
         if (err) { toast('导入失败：' + err.message); return; }
         replaceDoc(doc);
+        markSaved();
         toast('项目已导入：' + doc.name);
       });
       this.value = '';
     });
-    $('btnSave').addEventListener('click', function () {
-      GZ.Store.exportJSON(state.doc);
-      toast('JSON 项目已保存');
-    });
+    $('btnSave').addEventListener('click', saveProject);
     $('btnUndo').addEventListener('click', undo);
     $('btnRedo').addEventListener('click', redo);
 
@@ -548,7 +560,7 @@
       var k = e.key.toLowerCase();
       if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
       else if (k === 'y') { e.preventDefault(); redo(); }
-      else if (k === 's') { e.preventDefault(); GZ.Store.exportJSON(state.doc); toast('JSON 项目已保存'); }
+      else if (k === 's') { e.preventDefault(); saveProject(); }
     });
 
     initCellEditor();
@@ -686,6 +698,7 @@
   function boot() {
     state.doc = GZ.Store.load();
     if (!state.doc.overrides) state.doc.overrides = {};
+    markSaved();
     initControls();
     recompute();
     syncControls();
@@ -695,6 +708,16 @@
     setStatus('已就绪 · 本地自动保存');
   }
 
+  /* 刷新 / 关闭标签页时，如有未导出 JSON 的修改则调用浏览器原生确认框 */
+  window.addEventListener('beforeunload', function (e) {
+    if (!isDirty()) return;
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  });
+
+  state.isDirty = isDirty;
+  state.markSaved = markSaved;
   GZ.app = state;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

@@ -35,3 +35,14 @@ print("APP rows=", re.search(r'id="rows"[^>]*value="([^"]*)"', a).group(1)
 print("APP cols=", re.search(r'id="cols"[^>]*value="([^"]*)"', a).group(1)
       if re.search(r'id="cols"[^>]*value="([^"]*)"', a) else "n/a")
 print("APP disabled pageW/pageH=", 'id="pageW" class="num" type="number" min="50" max="600" step="1" disabled=""' in a)
+
+u = (BASE / "ui-dom.html").read_text(encoding="utf-8", errors="replace")
+m = re.search(r'<pre id="result">(.*?)</pre>', u, re.S)
+if m:
+    j = json.loads(html.unescape(m.group(1)))
+    print("UI defaults font=", j.get("font"), "oldFontRemoved=",
+          "方正教材规范楷体" not in (j.get("fontOptions") or []),
+          "errors=", j.get("errors"))
+    print("UI leave prompt: load=", j.get("leavePromptOnLoad"),
+          "afterEdit=", j.get("leavePromptAfterEdit"),
+          "afterSave=", j.get("leavePromptAfterSave"))

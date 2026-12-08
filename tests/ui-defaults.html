@@ -22,6 +22,17 @@
       svgCount: d.querySelectorAll('svg').length,
       errors: window.__errors || []
     };
+    var win = f.contentWindow, app = win.GZ.app;
+    function probeLeave() {
+      var evt = new win.Event('beforeunload', { cancelable: true });
+      win.dispatchEvent(evt);
+      return evt.defaultPrevented;
+    }
+    result.leavePromptOnLoad = probeLeave();
+    app.doc.name = app.doc.name + '（未保存修改）';
+    result.leavePromptAfterEdit = probeLeave();
+    app.markSaved();
+    result.leavePromptAfterSave = probeLeave();
     document.getElementById('result').textContent = JSON.stringify(result);
   });
 })();

@@ -13,7 +13,7 @@
 | `js/layout.js` | grapheme cluster 分格；`geometry()` 输出横向/纵向溢出量；新增 `suggestFit()` / `scaledDoc()`；`stats` 增加溢出细分字段；新增 `grid.rowGap` 行间距计算；新增 `applyAutoPage()` 自动纸张尺寸 |
 | `js/render.js` | 抽出 `cellPad()` / `fitFontSize()` 供预览与 Word 共用；`drawPageToCanvas()` 支持 `textOnly` 文字层；`cellBox()` 计入行间距，`cellAtPoint()` 忽略行间空白 |
 | `js/export.js` | 导出前溢出阻断；Word 零内边距 / 字体表 / 行高策略 / 分页 / 行间距间隔行；PDF 矢量网格模式；`buildPDFBytes()`；自动纸张 `pgSz` 与零高度尾段落 |
-| `js/app.js` | 分项警告 + 一键适配按钮；三种导出统一经过 `guardExport()`；PDF 模式控件；本地字体加载后重绘 |
+| `js/app.js` | 分项警告 + 一键适配按钮；三种导出统一经过 `guardExport()`；PDF 模式控件；本地字体加载后重绘；未提交修改离开页面提示 |
 | `js/constants.js` | 默认配置新增 `export.pdfMode`、`grid.rowGap`；默认 13 行 × 14 列、行间距 2 mm、四边边距 10 mm、自动纸张；移除方正教材规范楷体，默认并内置方正楷体简体；旧版存档迁移 |
 | `index.html` | 新增 PDF 模式下拉框、「行间距(mm)」输入框与「自动（跟随网格）」纸张档位 |
 | `css/style.css` | 警告区按钮样式；`@font-face` 加载随项目附带的方正楷体简体 |
@@ -95,6 +95,11 @@ Word 仍为原生可编辑 `w:tbl`，未改为图片。
 - 新增随项目附带的 `fonts/方正楷体简体.ttf`（用户指定来源），通过 `css/style.css` 的 `@font-face` 本地加载；应用启动时 `document.fonts.load()` 完成后重绘，保证首次预览与导出即用真实字形。
 - 字体下拉新增「方正楷体简体（内置）」并设为默认（V5 起移除「方正教材规范楷体」）；DOCX 的 `w:rFonts` 与 `fontTable.xml` 使用同名。`file://` 断网下像素签名验证字体确实生效，无需系统安装。
 
+### 九、未提交修改离开提示（V6）
+- 用「最近一次保存项目 / 导入项目时的 JSON 快照」与当前文档比较判断脏状态，不依赖逐处 mutation 标记，避免漏判。
+- 浏览器本地自动保存只写 `localStorage`，不清除脏状态；只有点击「保存项目」或按 `Ctrl+S` 导出 JSON，以及成功导入项目后才清空。
+- 刷新 / 关闭标签页时，若脏则调用浏览器原生 `beforeunload` 确认框；`tests/ui-defaults.html` 实测：刚打开 `false`、修改后 `true`、标记已保存后 `false`。
+
 ---
 
 ## 3. 自动化测试结果
@@ -108,7 +113,7 @@ V2 通过 61 / 61     （V2 + V3 + V4/V5 新增场景）
 
 新增覆盖：横向超出、纵向超出、自动缩小、行列建议、导出阻断、Word 单元格内边距、Word 合并结构、Word 多页、Word 自定义字体与自动字号、矢量 PDF 指令、多页/自定义尺寸 PDF、ZWJ emoji、组合字符、国旗 emoji、中文标点、行间距与跨行合并、默认 13×14 与自动纸张、纸张随网格变化、方正字体 OOXML、默认设置与旧存档迁移、内置方正楷体简体、离线静态检查。
 
-浏览器内 `tests/selftest.html` 同样全绿：原 44 / 44，V2 59 / 59（两项依赖 `fs` 的静态扫描只在 Node 运行）。浏览器载体额外断言（Chrome 158，断网 `file://`）：无脚本错误、`Intl.Segmenter` 可用、溢出被阻断且修复后不溢出、localStorage 往返成功、生成 15 个导出文件；`localFontLoaded=true`、`fontApplied=true`（字体与回退字体像素签名不同）。`tests/ui-defaults.html` 实测主应用启动后的全部默认字段与截图可编辑项一致。
+浏览器内 `tests/selftest.html` 同样全绿：原 44 / 44，V2 59 / 59（两项依赖 `fs` 的静态扫描只在 Node 运行）。浏览器载体额外断言（Chrome 158，断网 `file://`）：无脚本错误、`Intl.Segmenter` 可用、溢出被阻断且修复后不溢出、localStorage 往返成功、生成 15 个导出文件；`localFontLoaded=true`、`fontApplied=true`（字体与回退字体像素签名不同）。`tests/ui-defaults.html` 实测主应用启动后的全部默认字段与截图可编辑项一致，并验证未提交离开提示三态（打开 / 修改 / 保存）。
 
 ---
 
