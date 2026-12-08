@@ -22,6 +22,32 @@
   GZ.STORAGE_KEY = 'gezhi-workshop/doc/v1';
   GZ.VERSION = '1.1.0';
 
+  /* 数值输入统一限幅：UI 写入与 JSON 导入共用，避免超大行列 / 页码
+   * 进入 Layout.build() 后生成百万级单元格并阻塞主线程。 */
+  var INPUT_LIMITS = {
+    rows: [1, 100], cols: [1, 100], cellW: [2, 50], cellH: [2, 50],
+    rowHeight: [2, 100], colWidth: [2, 100], placementPage: [0, 200]
+  };
+  GZ.limitInput = function (name, v) {
+    var r = INPUT_LIMITS[name];
+    if (!r) return v;
+    var n = Number(v);
+    if (!isFinite(n)) return r[0];
+    n = Math.max(r[0], Math.min(r[1], n));
+    return (name === 'rows' || name === 'cols') ? Math.round(n) : n;
+  };
+  function placementIndex(v, max) {
+    var n = Math.floor(Number(v));
+    return isFinite(n) && n >= 0 ? Math.min(n, max) : 0;
+  }
+  /* UI 的页码是 1 起，数据层是 0 起；统一在此转换并钳制，
+   * 避免 toast / 输入框与 Layout.build() 实际落点不一致。 */
+  GZ.normPlacementPage = function (value) {
+    var n = parseInt(value, 10);
+    if (!isFinite(n) || n < 1) n = 1;
+    return GZ.limitInput('placementPage', n - 1) + 1;
+  };
+
   GZ.TEMPLATES = [
     { key: 'note', name: '留言条' },
     { key: 'action', name: '连续动作描写' },
@@ -149,7 +175,16 @@
       return m && [m.page, m.r1, m.c1, m.r2, m.c2].every(function (v) { return typeof v === 'number'; });
     });
     if (Array.isArray(raw.placements)) d.placements = raw.placements.filter(function (p) {
-      return p && typeof p.text === 'string';
+      return p && typeof p === 'object' && typeof p.text === 'string';
+    }).map(function (p) {
+      /* 页码 / 行 / 列必须是有限整数：非法值归零，避免 NaN 索引使
+       * Layout.build() 抛出 TypeError；页码另设上限防止一次导入生成上万页。 */
+      return {
+        page: placementIndex(p.page, INPUT_LIMITS.placementPage[1]),
+        row: placementIndex(p.row, 9999),
+        col: placementIndex(p.col, 9999),
+        text: p.text
+      };
     });
     if (raw.overrides && typeof raw.overrides === 'object') {
       Object.keys(raw.overrides).forEach(function (k) {
@@ -160,7 +195,9 @@
       if (raw[k] && typeof raw[k] === 'object') {
         Object.keys(raw[k]).forEach(function (idx) {
           var v = parseFloat(raw[k][idx]);
-          if (!isNaN(v) && v > 0) d[k][idx] = v;
+          if (!isNaN(v) && v > 0) {
+            d[k][idx] = GZ.limitInput(k === 'rowHeights' ? 'rowHeight' : 'colWidth', v);
+          }
         });
       }
     });
@@ -181,10 +218,10 @@
         (rawVersion && rawVersion !== currentVersion && d.text.fontFamily === 'SimSun')) {
       d.text.fontFamily = '方正楷体简体';
     }
-    d.grid.rows = Math.max(1, Math.min(100, Math.round(d.grid.rows)));
-    d.grid.cols = Math.max(1, Math.min(100, Math.round(d.grid.cols)));
-    d.grid.cellW = Math.max(2, d.grid.cellW);
-    d.grid.cellH = Math.max(2, d.grid.cellH);
+    d.grid.rows = GZ.limitInput('rows', d.grid.rows);
+    d.grid.cols = GZ.limitInput('cols', d.grid.cols);
+    d.grid.cellW = GZ.limitInput('cellW', d.grid.cellW);
+    d.grid.cellH = GZ.limitInput('cellH', d.grid.cellH);
     return d;
   };
 

@@ -456,6 +456,67 @@
       xfm.indexOf('<w:top w:val="single"') >= 0,
       'pgBorders=' + xfm.indexOf('<w:pgBorders'));
 
+    /* ---- 审查修复项：输入校验 / 畸形 JSON / 自动排版不丢字 ---- */
+    check('畸形 placement 数值被归一化且不抛错', (function () {
+      var bad = GZ.normalizeDoc({ placements: [
+        { text: 'x', page: 'abc', row: 'abc', col: null },
+        { text: 'y', page: -5, row: 2.8, col: 3.2 }
+      ] });
+      var L = GZ.Layout.build(bad);
+      return bad.placements[0].page === 0 && bad.placements[0].row === 0 &&
+        bad.placements[1].page === 0 && bad.placements[1].row === 2 &&
+        bad.placements[1].col === 3 && L.pages.length >= 1;
+    })());
+
+    check('placement 页码有上限', GZ.normalizeDoc({
+      placements: [{ text: 'z', page: 9999, row: 0, col: 0 }]
+    }).placements[0].page === 200);
+
+    check('放置页码输入与数据层上限一致',
+      GZ.normPlacementPage(300) === 201 &&
+      GZ.normPlacementPage('abc') === 1 &&
+      GZ.normPlacementPage(2) === 2 &&
+      GZ.limitInput('placementPage', 299) === 200);
+
+    check('输入限幅 helper 钳制行列与单元格',
+      GZ.limitInput('rows', 100000) === 100 &&
+      GZ.limitInput('cols', -3) === 1 &&
+      GZ.limitInput('cellW', 999) === 50 &&
+      GZ.limitInput('rowHeight', 'abc') === 2);
+
+    check('旧存档超大行高列宽被钳制', (function () {
+      var n = GZ.normalizeDoc({ rowHeights: { 0: '99999' }, colWidths: { 0: 100000 } });
+      return n.rowHeights[0] === 100 && n.colWidths[0] === 100;
+    })());
+
+    check('非法自定义模板 JSON 被安全忽略', (function () {
+      var key = 'gz:fix:templates';
+      localStorage.setItem(key, '{}');
+      var a = GZ.Store.readTemplates(key);
+      localStorage.setItem(key, JSON.stringify([
+        null, { name: 'ok', doc: GZ.baseDoc() }, { name: 'bad' }
+      ]));
+      var b = GZ.Store.readTemplates(key);
+      localStorage.removeItem(key);
+      return a.length === 0 && b.length === 1 && b[0].name === 'ok';
+    })());
+
+    check('自动排版跨多页 reserved 格不丢字', (function () {
+      var d = GZ.newDoc('blank');
+      d.grid.rows = 2; d.grid.cols = 2;
+      for (var p = 0; p < 12; p++) {
+        for (var r = 0; r < 2; r++) {
+          for (var c = 0; c < 2; c++) d.overrides[p + ':' + r + ':' + c] = 'X';
+        }
+      }
+      d.content = 'ABCDEFGH';
+      var L = GZ.Layout.build(d), out = '';
+      L.pages.forEach(function (pg) {
+        pg.cells.forEach(function (row) { out += row.join(''); });
+      });
+      return out.indexOf('ABCDEFGH') >= 0;
+    })());
+
     /* ---- 离线静态检查 ---- */
     if (fs && path) {
       var root = path.join(__dirname, '..');

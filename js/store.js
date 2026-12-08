@@ -11,7 +11,12 @@
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    /* 大文件（多页高 DPI PNG / PDF）下载可能晚于固定短延时启动；
+     * 延长释放窗口，并在页面卸载时兜底回收。 */
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    if (window.addEventListener) {
+      window.addEventListener('pagehide', function () { URL.revokeObjectURL(url); }, { once: true });
+    }
   }
 
   GZ.Store = {
@@ -37,6 +42,19 @@
 
     clear: function () {
       try { window.localStorage.removeItem(GZ.STORAGE_KEY); } catch (e) {}
+    },
+
+    /* 自定义模板来自 localStorage：可能是旧版本或被其他脚本写成非数组，
+     * 在这里统一过滤，保证 refreshTemplateOptions() 不会因 .forEach 崩溃。 */
+    readTemplates: function (key) {
+      try {
+        var list = JSON.parse(window.localStorage.getItem(key) || '[]');
+        if (!Array.isArray(list)) return [];
+        return list.filter(function (t) {
+          return t && typeof t === 'object' && typeof t.name === 'string' &&
+            t.doc && typeof t.doc === 'object';
+        });
+      } catch (e) { return []; }
     },
 
     exportJSON: function (doc) {

@@ -8,6 +8,11 @@
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function round3(v) { return Math.round(v * 1000) / 1000; }
+  /* 外部构造的 doc 可能绕过 normalizeDoc；这里再做一次整数 / 上限防御。 */
+  function indexOrZero(v, max) {
+    var n = Math.floor(Number(v));
+    return isFinite(n) && n >= 0 ? Math.min(n, max) : 0;
+  }
 
   /* 自动纸张尺寸：宽 / 高 = 网格实际占用（含逐行、逐列覆盖与行间距）+ 页边距。
    * 结果回写 doc.page.width / height，保证预览、PDF MediaBox、DOCX pgSz
@@ -276,17 +281,20 @@
       pos.c = 0;
       while (pos.r >= rows) { pos.r -= rows; pos.p++; ensurePage(pos.p); }
     }
+    /* reserved / 合并格可能覆盖很多页；逐步新建页后上限按当前页数放宽，
+     * 避免尾部字符因固定的 8 页上限被静默丢弃。 */
+    function slotLimit() { return rows * cols * (pages.length + 2); }
     function nextSlot(pos) {
-      var guard = 0;
-      while (guard++ < rows * cols * 4) {
+      var guard = 0, limit = slotLimit();
+      while (guard++ < limit) {
         var m = pages[pos.p].owner[pos.r][pos.c];
         if (!m || m.root) return;
         advance(pos);
       }
     }
     function writeChar(pos, ch) {
-      var guard = 0;
-      while (guard++ < rows * cols * 8) {
+      var guard = 0, limit = slotLimit();
+      while (guard++ < limit) {
         var pg = pages[pos.p];
         var m = pg.owner[pos.r][pos.c];
         if (pg.reserved[pos.r][pos.c] || (m && !m.root)) { advance(pos); continue; }
@@ -300,10 +308,10 @@
 
     /* 1) 手动放置的标题 / 署名 / 日期：优先占位 */
     (doc.placements || []).forEach(function (pl) {
-      var pi = clamp(Math.floor(pl.page || 0), 0, 9999);
+      var pi = indexOrZero(pl.page, 200);
       ensurePage(pi);
-      var r = clamp(Math.round(pl.row || 0), 0, rows - 1);
-      var c = clamp(Math.round(pl.col || 0), 0, cols - 1);
+      var r = indexOrZero(pl.row, rows - 1);
+      var c = indexOrZero(pl.col, cols - 1);
       var text = String(pl.text == null ? '' : pl.text);
       var m = pages[pi].owner[r][c];
       if (m && m.root && (m.spanCols > 1 || m.spanRows > 1)) {

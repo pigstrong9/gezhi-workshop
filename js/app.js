@@ -177,7 +177,7 @@
   }
 
   function customTemplates() {
-    try { return JSON.parse(localStorage.getItem(TKEY) || '[]'); } catch (e) { return []; }
+    return GZ.Store.readTemplates(TKEY);
   }
   function refreshTemplateOptions() {
     var sel = $('templateSelect');
@@ -261,6 +261,9 @@
         : el.type === 'number' ? parseFloat(el.value) : el.value;
       if (typeof v === 'number' && isNaN(v)) return;
       if (path === 'grid.rowGap' || path === 'grid.framePadding') v = Math.max(0, Math.min(20, v));
+      else if (path === 'grid.rows' || path === 'grid.cols') {
+        v = GZ.limitInput(path === 'grid.rows' ? 'rows' : 'cols', v);
+      }
       commit(function (d) { setPath(d, path, v); }, { coalesce: !isDiscrete });
     });
   }
@@ -315,6 +318,7 @@
       el.addEventListener('input', function () {
         var v = parseFloat(el.value);
         if (isNaN(v) || v <= 0) return;
+        v = GZ.limitInput(field, v);
         commit(function (d) {
           d.grid[field] = v;
           if (d.grid.mode === 'square') d.grid[other] = v;
@@ -386,7 +390,7 @@
       if (v.indexOf('builtin:') === 0) next = GZ.newDoc(v.slice(8));
       else {
         var t = customTemplates().filter(function (x) { return 'custom:' + x.name === v; })[0];
-        next = t ? GZ.clone(t.doc) : GZ.newDoc('note');
+        next = t ? GZ.normalizeDoc(t.doc) : GZ.newDoc('note');
       }
       replaceDoc(next);
       toast('已从模板新建：' + next.name);
@@ -468,22 +472,28 @@
     $('setRowH').addEventListener('click', function () {
       var idx = parseInt($('rowIdx').value, 10), v = parseFloat($('rowHeight').value);
       if (!idx || isNaN(v) || v <= 0) { toast('请填写行号与高度'); return; }
+      idx = GZ.limitInput('rows', idx);
+      v = GZ.limitInput('rowHeight', v);
       commit(function (d) { d.rowHeights[idx - 1] = v; });
       toast('第 ' + idx + ' 行高度已设为 ' + v + ' mm');
     });
     $('resetRowH').addEventListener('click', function () {
       var idx = parseInt($('rowIdx').value, 10);
+      if (idx) idx = GZ.limitInput('rows', idx);
       commit(function (d) { if (idx) delete d.rowHeights[idx - 1]; else d.rowHeights = {}; });
       toast('行高已恢复默认');
     });
     $('setColW').addEventListener('click', function () {
       var idx = parseInt($('colIdx').value, 10), v = parseFloat($('colWidth').value);
       if (!idx || isNaN(v) || v <= 0) { toast('请填写列号与宽度'); return; }
+      idx = GZ.limitInput('cols', idx);
+      v = GZ.limitInput('colWidth', v);
       commit(function (d) { d.colWidths[idx - 1] = v; });
       toast('第 ' + idx + ' 列宽度已设为 ' + v + ' mm');
     });
     $('resetColW').addEventListener('click', function () {
       var idx = parseInt($('colIdx').value, 10);
+      if (idx) idx = GZ.limitInput('cols', idx);
       commit(function (d) { if (idx) delete d.colWidths[idx - 1]; else d.colWidths = {}; });
       toast('列宽已恢复默认');
     });
@@ -521,7 +531,9 @@
     $('placeBtn').addEventListener('click', function () {
       var text = $('placeText').value;
       if (!text) { toast('请输入要放置的文字'); return; }
-      var page = (parseInt($('placePage').value, 10) || 1) - 1;
+      var pageInput = GZ.normPlacementPage($('placePage').value);
+      $('placePage').value = pageInput;
+      var page = pageInput - 1;
       var row = (parseInt($('placeRow').value, 10) || 1) - 1;
       var col = (parseInt($('placeCol').value, 10) || 1) - 1;
       commit(function (d) { d.placements.push({ page: page, row: row, col: col, text: text }); });

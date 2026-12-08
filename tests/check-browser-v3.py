@@ -1,9 +1,11 @@
 import html
 import json
 import re
+import sys
 from pathlib import Path
 
-BASE = Path(r"C:/Users/pigstrong/AppData/Local/Temp/gz-verify")
+# 首个命令行参数可指定产物目录；不传时保持原有默认路径。
+BASE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(r"C:/Users/pigstrong/AppData/Local/Temp/gz-verify")
 
 s = (BASE / "selftest-dom.html").read_text(encoding="utf-8", errors="replace")
 for block in re.findall(r'<pre id="out2?">(.*?)</pre>', s, re.S):
