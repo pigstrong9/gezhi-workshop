@@ -1,0 +1,627 @@
+/* 格纸工坊 - 应用主控：状态、历史、界面绑定 */
+(function () {
+  'use strict';
+  var GZ = window.GZ;
+  var $ = function (id) { return document.getElementById(id); };
+  var TKEY = 'gezhi-workshop/templates/v1';
+
+  var state = {
+    doc: null,
+    layout: null,
+    undo: [],
+    redo: [],
+    zoom: 75,
+    uiMode: 'text',
+    selectTool: false,
+    selection: null,
+    currentPage: 0,
+    lastType: 0
+  };
+
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.hidden = true; }, 2400);
+  }
+  function setStatus(s) { $('saveStatus').textContent = s; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function setPath(obj, path, val) {
+    var parts = path.split('.'), o = obj;
+    for (var i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+    o[parts[parts.length - 1]] = val;
+  }
+
+  function recompute() { state.layout = GZ.Layout.build(state.doc); }
+
+  function save() {
+    GZ.Store.save(state.doc);
+    setStatus('已自动保存');
+  }
+
+  function commit(mutator, opts) {
+    var history = true, coalesce = false;
+    if (opts === false) history = false;
+    else if (opts && typeof opts === 'object') {
+      history = opts.history !== false;
+      coalesce = !!opts.coalesce;
+    }
+    if (history) {
+      var now = Date.now();
+      var skip = coalesce && state.lastType && (now - state.lastType < 700) && state.undo.length;
+      if (!skip) {
+        state.undo.push(GZ.clone(state.doc));
+        if (state.undo.length > 80) state.undo.shift();
+      }
+      state.redo.length = 0;
+      state.lastType = coalesce ? now : 0;
+    }
+    mutator(state.doc);
+    recompute();
+    renderPages();
+    renderStats();
+    save();
+  }
+
+  function replaceDoc(next, history) {
+    if (history !== false) {
+      state.undo.push(GZ.clone(state.doc));
+      state.redo.length = 0;
+    }
+    state.doc = next;
+    state.selection = null;
+    state.currentPage = 0;
+    recompute();
+    syncControls();
+    renderPages();
+    renderStats();
+    save();
+  }
+
+  function undo() {
+    if (!state.undo.length) { toast('没有可撤销的操作'); return; }
+    state.redo.push(GZ.clone(state.doc));
+    state.doc = state.undo.pop();
+    state.lastType = 0;
+    recompute(); syncControls(); renderPages(); renderStats(); save();
+    toast('已撤销');
+  }
+  function redo() {
+    if (!state.redo.length) { toast('没有可重做的操作'); return; }
+    state.undo.push(GZ.clone(state.doc));
+    state.doc = state.redo.pop();
+    state.lastType = 0;
+    recompute(); syncControls(); renderPages(); renderStats(); save();
+    toast('已重做');
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function renderPages() {
+    var box = $('pages');
+    box.innerHTML = '';
+    var scale = (96 / 25.4) * (state.zoom / 100);
+    state.layout.pages.forEach(function (pg, i) {
+      var wrap = document.createElement('div');
+      wrap.className = 'page-wrap';
+      wrap.dataset.page = String(i);
+      var label = document.createElement('div');
+      label.className = 'page-label';
+      label.textContent = '第 ' + (i + 1) + ' 页 · ' + Math.round(pg.width) + ' × ' + Math.round(pg.height) + ' mm';
+      var paper = document.createElement('div');
+      paper.className = 'paper';
+      paper.innerHTML = GZ.Render.toSVG(state.layout, i, scale);
+      wrap.appendChild(label);
+      wrap.appendChild(paper);
+      box.appendChild(wrap);
+    });
+    var center = document.querySelector('.center');
+    center.classList.toggle('preview-mode', state.uiMode === 'preview' && !state.selectTool);
+    center.classList.toggle('select-mode', state.selectTool);
+    applyHighlight();
+  }
+
+  function renderStats() {
+    var s = state.layout.stats;
+    $('charCount').textContent = s.chars + ' 字';
+    $('pageCount').textContent = String(s.pages);
+    $('usedCount').textContent = s.used + ' / ' + s.total;
+    $('usageBar').style.width = (s.total ? (s.used / s.total * 100) : 0).toFixed(1) + '%';
+    var warn = $('warnBox');
+    if (s.overflow) {
+      warn.hidden = false;
+      warn.textContent = '提示：网格区域超出页面可打印范围（' +
+        s.gridW.toFixed(1) + '×' + s.gridH.toFixed(1) + ' mm），请减小行数/列数或页边距。';
+    } else if (s.pages > 1 && state.doc.layout.mode === 'auto') {
+      warn.hidden = false;
+      warn.textContent = '正文已自动分页，共 ' + s.pages + ' 页。';
+    } else {
+      warn.hidden = true;
+    }
+  }
+
+  function customTemplates() {
+    try { return JSON.parse(localStorage.getItem(TKEY) || '[]'); } catch (e) { return []; }
+  }
+  function refreshTemplateOptions() {
+    var sel = $('templateSelect');
+    var previous = sel.value;
+    sel.innerHTML = '';
+    GZ.TEMPLATES.forEach(function (t) {
+      var o = document.createElement('option');
+      o.value = 'builtin:' + t.key; o.textContent = t.name;
+      sel.appendChild(o);
+    });
+    customTemplates().forEach(function (t) {
+      var o = document.createElement('option');
+      o.value = 'custom:' + t.name; o.textContent = t.name + '（自定义）';
+      sel.appendChild(o);
+    });
+    if (previous) sel.value = previous;
+  }
+
+  function syncControls() {
+    var d = state.doc;
+    $('docName').value = d.name;
+    $('contentInput').value = d.content;
+    $('pageSize').value = d.page.size;
+    $('orientation').value = d.page.orientation;
+    $('pageW').value = d.page.width;
+    $('pageH').value = d.page.height;
+    $('marginT').value = d.page.marginTop;
+    $('marginB').value = d.page.marginBottom;
+    $('marginL').value = d.page.marginLeft;
+    $('marginR').value = d.page.marginRight;
+    $('pageBg').value = d.page.bg;
+    $('rows').value = d.grid.rows;
+    $('cols').value = d.grid.cols;
+    $('cellW').value = d.grid.cellW;
+    $('cellH').value = d.grid.cellH;
+    $('gridMode').value = d.grid.mode;
+    $('lineColor').value = d.grid.lineColor;
+    $('lineWidth').value = d.grid.lineWidth;
+    $('lineStyle').value = d.grid.lineStyle;
+    var knownFont = GZ.FONTS.some(function (f) { return f.value === d.text.fontFamily; });
+    $('fontFamily').value = knownFont ? d.text.fontFamily : '';
+    $('customFont').value = knownFont ? '' : (d.text.fontFamily || '');
+    $('fontSize').value = d.text.fontSize;
+    $('textColor').value = d.text.color;
+    $('bold').checked = !!d.text.bold;
+    $('align').value = d.text.align;
+    $('valign').value = d.text.valign;
+    $('autoFit').checked = !!d.text.autoFit;
+    $('spaceMode').value = d.text.spaceMode;
+    $('paraSpacing').value = d.layout.paragraphSpacing;
+    $('blankLines').checked = !!d.layout.preserveBlankLines;
+    $('centerGrid').checked = !!d.layout.centerGrid;
+    $('pdfDpi').value = d.export.pdfDpi;
+    $('pngDpi').value = d.export.dpi;
+    $('pngScope').value = d.export.pngScope;
+    var radio = document.querySelector('input[name=layoutMode][value=' + d.layout.mode + ']');
+    if (radio) radio.checked = true;
+  }
+
+  /* ---------------- 控件绑定 ---------------- */
+  function bind(id, path) {
+    var el = $(id);
+    var isDiscrete = el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio';
+    el.addEventListener(isDiscrete ? 'change' : 'input', function () {
+      var v = el.type === 'checkbox' ? el.checked
+        : el.type === 'number' ? parseFloat(el.value) : el.value;
+      if (typeof v === 'number' && isNaN(v)) return;
+      commit(function (d) { setPath(d, path, v); }, { coalesce: !isDiscrete });
+    });
+  }
+
+  function initControls() {
+    GZ.FONTS.forEach(function (f) {
+      var o = document.createElement('option');
+      o.value = f.value; o.textContent = f.label;
+      $('fontFamily').appendChild(o);
+    });
+    refreshTemplateOptions();
+
+    ['pageW', 'pageH', 'marginT', 'marginB', 'marginL', 'marginR'].forEach(function (id) {
+      var map = { pageW: 'page.width', pageH: 'page.height', marginT: 'page.marginTop',
+        marginB: 'page.marginBottom', marginL: 'page.marginLeft', marginR: 'page.marginRight' };
+      bind(id, map[id]);
+    });
+    ['pageBg', 'rows', 'cols', 'lineColor', 'lineWidth', 'lineStyle',
+      'fontFamily', 'fontSize', 'textColor', 'bold', 'align', 'valign', 'autoFit',
+      'spaceMode', 'paraSpacing', 'blankLines', 'centerGrid', 'pdfDpi', 'pngDpi', 'pngScope']
+      .forEach(function (id) {
+        var map = {
+          pageBg: 'page.bg', rows: 'grid.rows', cols: 'grid.cols', cellW: 'grid.cellW',
+          cellH: 'grid.cellH', lineColor: 'grid.lineColor', lineWidth: 'grid.lineWidth',
+          lineStyle: 'grid.lineStyle', fontFamily: 'text.fontFamily', fontSize: 'text.fontSize',
+          textColor: 'text.color', bold: 'text.bold', align: 'text.align', valign: 'text.valign',
+          autoFit: 'text.autoFit', spaceMode: 'text.spaceMode', paraSpacing: 'layout.paragraphSpacing',
+          blankLines: 'layout.preserveBlankLines', centerGrid: 'layout.centerGrid',
+          pdfDpi: 'export.pdfDpi', pngDpi: 'export.dpi', pngScope: 'export.pngScope'
+        };
+        bind(id, map[id]);
+      });
+
+    $('fontFamily').addEventListener('change', function () {
+      if (this.value) $('customFont').value = '';
+    });
+    $('customFont').addEventListener('input', function () {
+      var v = this.value.trim();
+      if (!v) {
+        commit(function (d) { d.text.fontFamily = $('fontFamily').value || 'SimSun'; }, { coalesce: true });
+        return;
+      }
+      commit(function (d) { d.text.fontFamily = v; }, { coalesce: true });
+      $('fontFamily').value = '';
+    });
+
+    function bindCellSize(id, field, other) {
+      var el = $(id);
+      el.addEventListener('input', function () {
+        var v = parseFloat(el.value);
+        if (isNaN(v) || v <= 0) return;
+        commit(function (d) {
+          d.grid[field] = v;
+          if (d.grid.mode === 'square') d.grid[other] = v;
+        }, { coalesce: true });
+        if (state.doc.grid.mode === 'square') $(other === 'cellW' ? 'cellW' : 'cellH').value = v;
+      });
+    }
+    bindCellSize('cellW', 'cellW', 'cellH');
+    bindCellSize('cellH', 'cellH', 'cellW');
+
+    $('docName').addEventListener('input', function () {
+      var v = this.value;
+      commit(function (d) { d.name = v; }, { coalesce: true });
+    });
+
+    $('contentInput').addEventListener('input', function () {
+      var v = this.value;
+      commit(function (d) { d.content = v; }, { coalesce: true });
+    });
+
+    $('pageSize').addEventListener('change', function () {
+      var size = this.value;
+      commit(function (d) {
+        if (size !== 'custom' && GZ.PAPERS[size]) {
+          var p = GZ.PAPERS[size];
+          d.page.width = d.page.orientation === 'landscape' ? p[1] : p[0];
+          d.page.height = d.page.orientation === 'landscape' ? p[0] : p[1];
+        }
+        d.page.size = size;
+      });
+      syncControls();
+    });
+
+    $('orientation').addEventListener('change', function () {
+      var v = this.value;
+      commit(function (d) {
+        if (d.page.orientation !== v) {
+          var w = d.page.width; d.page.width = d.page.height; d.page.height = w;
+        }
+        d.page.orientation = v;
+      });
+      syncControls();
+    });
+
+    $('gridMode').addEventListener('change', function () {
+      var v = this.value;
+      commit(function (d) {
+        d.grid.mode = v;
+        if (v === 'square') d.grid.cellH = d.grid.cellW;
+      });
+      syncControls();
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('input[name=layoutMode]'), function (r) {
+      r.addEventListener('change', function () {
+        var v = this.value;
+        commit(function (d) { d.layout.mode = v; });
+        if (v === 'free') toast('自由排版：正文不再自动入格，请点击预览单元格编辑');
+      });
+    });
+
+    $('btnNew').addEventListener('click', function () {
+      var v = $('templateSelect').value;
+      var next;
+      if (v.indexOf('builtin:') === 0) next = GZ.newDoc(v.slice(8));
+      else {
+        var t = customTemplates().filter(function (x) { return 'custom:' + x.name === v; })[0];
+        next = t ? GZ.clone(t.doc) : GZ.newDoc('note');
+      }
+      replaceDoc(next);
+      toast('已从模板新建：' + next.name);
+    });
+    $('templateSelect').addEventListener('change', function () { $('btnNew').click(); });
+
+    $('btnOpen').addEventListener('click', function () { $('fileInput').click(); });
+    $('fileInput').addEventListener('change', function () {
+      var file = this.files[0];
+      if (!file) return;
+      GZ.Store.importJSON(file, function (err, doc) {
+        if (err) { toast('导入失败：' + err.message); return; }
+        replaceDoc(doc);
+        toast('项目已导入：' + doc.name);
+      });
+      this.value = '';
+    });
+    $('btnSave').addEventListener('click', function () {
+      GZ.Store.exportJSON(state.doc);
+      toast('JSON 项目已保存');
+    });
+    $('btnUndo').addEventListener('click', undo);
+    $('btnRedo').addEventListener('click', redo);
+
+    $('btnPdf').addEventListener('click', async function () {
+      setStatus('正在生成 PDF…');
+      try {
+        await GZ.Export.exportPDF(state.doc, state.layout, parseFloat($('pdfDpi').value) || 300);
+        toast('PDF 已导出');
+      } catch (e) { toast('PDF 导出失败：' + e.message); }
+      setStatus('已自动保存');
+    });
+    $('btnDocx').addEventListener('click', function () {
+      try {
+        GZ.Export.exportDOCX(state.doc, state.layout);
+        toast('Word（原生表格）已导出');
+      } catch (e) { toast('Word 导出失败：' + e.message); }
+    });
+    $('btnPng').addEventListener('click', async function () {
+      setStatus('正在生成 PNG…');
+      try {
+        await GZ.Export.exportPNG(state.doc, state.layout, {
+          dpi: parseFloat($('pngDpi').value) || 300,
+          scope: $('pngScope').value,
+          currentPage: state.currentPage
+        });
+        toast('PNG 已导出');
+      } catch (e) { toast('PNG 导出失败：' + e.message); }
+      setStatus('已自动保存');
+    });
+
+    $('modeText').addEventListener('click', function () { setUiMode('text'); });
+    $('modePreview').addEventListener('click', function () { setUiMode('preview'); });
+    $('selectTool').addEventListener('change', function () {
+      state.selectTool = this.checked;
+      if (!state.selectTool) { state.selection = null; }
+      renderPages();
+    });
+
+    $('zoomRange').addEventListener('input', function () {
+      state.zoom = parseInt(this.value, 10);
+      $('zoomLabel').textContent = state.zoom + '%';
+      renderPages();
+    });
+    $('zoomIn').addEventListener('click', function () { setZoom(state.zoom + 10); });
+    $('zoomOut').addEventListener('click', function () { setZoom(state.zoom - 10); });
+    $('fitBtn').addEventListener('click', function () {
+      var avail = $('pages').clientWidth - 70;
+      var natural = state.layout.pages[0].width * 96 / 25.4;
+      setZoom(clamp(Math.round(avail / natural * 100), 20, 200));
+    });
+
+    $('setRowH').addEventListener('click', function () {
+      var idx = parseInt($('rowIdx').value, 10), v = parseFloat($('rowHeight').value);
+      if (!idx || isNaN(v) || v <= 0) { toast('请填写行号与高度'); return; }
+      commit(function (d) { d.rowHeights[idx - 1] = v; });
+      toast('第 ' + idx + ' 行高度已设为 ' + v + ' mm');
+    });
+    $('resetRowH').addEventListener('click', function () {
+      var idx = parseInt($('rowIdx').value, 10);
+      commit(function (d) { if (idx) delete d.rowHeights[idx - 1]; else d.rowHeights = {}; });
+      toast('行高已恢复默认');
+    });
+    $('setColW').addEventListener('click', function () {
+      var idx = parseInt($('colIdx').value, 10), v = parseFloat($('colWidth').value);
+      if (!idx || isNaN(v) || v <= 0) { toast('请填写列号与宽度'); return; }
+      commit(function (d) { d.colWidths[idx - 1] = v; });
+      toast('第 ' + idx + ' 列宽度已设为 ' + v + ' mm');
+    });
+    $('resetColW').addEventListener('click', function () {
+      var idx = parseInt($('colIdx').value, 10);
+      commit(function (d) { if (idx) delete d.colWidths[idx - 1]; else d.colWidths = {}; });
+      toast('列宽已恢复默认');
+    });
+
+    $('mergeBtn').addEventListener('click', function () {
+      var s = state.selection;
+      if (!s || !s.stage) { toast('请先在预览模式框选两个格子'); return; }
+      var r1 = Math.min(s.r1, s.r2), r2 = Math.max(s.r1, s.r2);
+      var c1 = Math.min(s.c1, s.c2), c2 = Math.max(s.c1, s.c2);
+      commit(function (d) {
+        d.merges = d.merges.filter(function (m) {
+          if (typeof m.page === 'number' && m.page !== s.page) return true;
+          return !(m.r1 <= r2 && m.r2 >= r1 && m.c1 <= c2 && m.c2 >= c1);
+        });
+        d.merges.push({ page: s.page, r1: r1, c1: c1, r2: r2, c2: c2 });
+      });
+      toast('已合并 ' + (r2 - r1 + 1) + ' 行 × ' + (c2 - c1 + 1) + ' 列');
+    });
+    $('splitBtn').addEventListener('click', function () {
+      var s = state.selection;
+      var target = s ? { page: s.page, r: s.r1, c: s.c1 } : { page: state.currentPage, r: 0, c: 0 };
+      commit(function (d) {
+        d.merges = d.merges.filter(function (m) {
+          if (typeof m.page === 'number' && m.page !== target.page) return true;
+          return !(target.r >= m.r1 && target.r <= m.r2 && target.c >= m.c1 && target.c <= m.c2);
+        });
+      });
+      toast('已拆分所选单元格');
+    });
+    $('clearMerges').addEventListener('click', function () {
+      commit(function (d) { d.merges = []; });
+      toast('已清除全部合并');
+    });
+
+    $('placeBtn').addEventListener('click', function () {
+      var text = $('placeText').value;
+      if (!text) { toast('请输入要放置的文字'); return; }
+      var page = (parseInt($('placePage').value, 10) || 1) - 1;
+      var row = (parseInt($('placeRow').value, 10) || 1) - 1;
+      var col = (parseInt($('placeCol').value, 10) || 1) - 1;
+      commit(function (d) { d.placements.push({ page: page, row: row, col: col, text: text }); });
+      toast('文字已放置到第 ' + (page + 1) + ' 页 ' + (row + 1) + ' 行 ' + (col + 1) + ' 列');
+    });
+    $('listPlacements').addEventListener('click', function () {
+      var list = state.doc.placements.map(function (p, i) {
+        return (i + 1) + '. 第' + (p.page + 1) + '页 ' + (p.row + 1) + '行' + (p.col + 1) + '列「' + p.text + '」';
+      });
+      toast(list.length ? list.join(' | ') : '暂无放置的文字');
+    });
+    $('clearPlacements').addEventListener('click', function () {
+      commit(function (d) { d.placements = []; });
+      toast('已清除所有放置文字');
+    });
+    if ($('clearOverrides')) {
+      $('clearOverrides').addEventListener('click', function () {
+        commit(function (d) { d.overrides = {}; });
+        toast('已清除手动固定的单元格');
+      });
+    }
+
+    $('saveTemplate').addEventListener('click', function () {
+      var name = $('templateName').value.trim() || (state.doc.name + ' 副本');
+      var list = customTemplates();
+      list = list.filter(function (t) { return t.name !== name; });
+      list.push({ name: name, doc: GZ.clone(state.doc) });
+      try {
+        localStorage.setItem(TKEY, JSON.stringify(list));
+      } catch (e) { toast('模板保存失败：' + e.message); return; }
+      refreshTemplateOptions();
+      $('templateSelect').value = 'custom:' + name;
+      toast('已保存自定义模板：' + name);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      var ctrl = e.ctrlKey || e.metaKey;
+      if (!ctrl) return;
+      var k = e.key.toLowerCase();
+      if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+      else if (k === 'y') { e.preventDefault(); redo(); }
+      else if (k === 's') { e.preventDefault(); GZ.Store.exportJSON(state.doc); toast('JSON 项目已保存'); }
+    });
+
+    initCellEditor();
+    initPreviewClicks();
+  }
+
+  function setZoom(v) {
+    state.zoom = clamp(v, 20, 200);
+    $('zoomRange').value = state.zoom;
+    $('zoomLabel').textContent = state.zoom + '%';
+    renderPages();
+  }
+  function setUiMode(mode) {
+    state.uiMode = mode;
+    $('modeText').classList.toggle('active', mode === 'text');
+    $('modePreview').classList.toggle('active', mode === 'preview');
+    if (mode === 'text') { state.selectTool = false; $('selectTool').checked = false; state.selection = null; }
+    renderPages();
+  }
+
+  /* ---------------- 预览交互 ---------------- */
+  function initPreviewClicks() {
+    $('pages').addEventListener('click', function (e) {
+      var rect = e.target.closest ? e.target.closest('rect[data-r]') : null;
+      if (!rect) return;
+      var wrap = rect.closest('.page-wrap');
+      if (!wrap) return;
+      var pi = parseInt(wrap.dataset.page, 10);
+      var r = parseInt(rect.getAttribute('data-r'), 10);
+      var c = parseInt(rect.getAttribute('data-c'), 10);
+      state.currentPage = pi;
+      if (state.selectTool) {
+        if (!state.selection || state.selection.page !== pi || state.selection.stage === 2) {
+          state.selection = { page: pi, r1: r, c1: c, r2: r, c2: c, stage: 1 };
+        } else {
+          state.selection.r2 = r; state.selection.c2 = c; state.selection.stage = 2;
+        }
+        applyHighlight();
+        return;
+      }
+      if (state.uiMode !== 'preview') {
+        toast('当前为文本模式；切换到预览模式可点击单元格编辑');
+        return;
+      }
+      openCellEditor(pi, r, c, rect);
+    });
+    $('pages').addEventListener('scroll', function () { closeCellEditor(false); });
+  }
+
+  function applyHighlight() {
+    Array.prototype.forEach.call(document.querySelectorAll('rect.cell-selected'), function (el) {
+      el.classList.remove('cell-selected');
+    });
+    var s = state.selection;
+    if (!s || !s.stage) return;
+    var r1 = Math.min(s.r1, s.r2), r2 = Math.max(s.r1, s.r2);
+    var c1 = Math.min(s.c1, s.c2), c2 = Math.max(s.c1, s.c2);
+    var wrap = document.querySelector('.page-wrap[data-page="' + s.page + '"]');
+    if (!wrap) return;
+    Array.prototype.forEach.call(wrap.querySelectorAll('rect[data-r]'), function (rect) {
+      var r = parseInt(rect.getAttribute('data-r'), 10);
+      var c = parseInt(rect.getAttribute('data-c'), 10);
+      if (r >= r1 && r <= r2 && c >= c1 && c <= c2) rect.classList.add('cell-selected');
+    });
+  }
+
+  function openCellEditor(pi, r, c, rect) {
+    closeCellEditor(false);
+    var svg = rect.ownerSVGElement;
+    if (!svg) return;
+    var box = GZ.Render.cellBox(state.layout.geo, state.layout.pages[pi], r, c);
+    var bounds = svg.getBoundingClientRect();
+    var sx = bounds.width / state.layout.pages[pi].width;
+    var ed = $('cellEditor');
+    ed.hidden = false;
+    ed.style.left = (bounds.left + box.x * sx) + 'px';
+    ed.style.top = (bounds.top + box.y * sx) + 'px';
+    ed.style.width = Math.max(26, box.w * sx) + 'px';
+    ed.style.height = Math.max(22, box.h * sx) + 'px';
+    var key = pi + ':' + r + ':' + c;
+    var current = state.doc.overrides[key];
+    if (current === undefined) current = state.layout.pages[pi].cells[r][c];
+    var input = $('cellInput');
+    input.value = current || '';
+    input.style.fontSize = Math.max(11, Math.min(28, box.h * sx * 0.7)) + 'px';
+    ed._key = key;
+    input.focus();
+    input.select();
+  }
+  function closeCellEditor(doSave) {
+    var ed = $('cellEditor');
+    if (!ed._key) return;
+    var key = ed._key;
+    ed._key = null;
+    ed.hidden = true;
+    if (doSave) {
+      var v = $('cellInput').value;
+      commit(function (d) { d.overrides[key] = v; });
+    }
+  }
+  function initCellEditor() {
+    $('cellInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); closeCellEditor(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeCellEditor(false); }
+    });
+    $('cellInput').addEventListener('blur', function () {
+      setTimeout(function () { if ($('cellEditor')._key) closeCellEditor(true); }, 0);
+    });
+  }
+
+  /* ---------------- 启动 ---------------- */
+  function boot() {
+    state.doc = GZ.Store.load();
+    if (!state.doc.overrides) state.doc.overrides = {};
+    initControls();
+    recompute();
+    syncControls();
+    renderPages();
+    renderStats();
+    setStatus('已就绪 · 本地自动保存');
+  }
+
+  GZ.app = state;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

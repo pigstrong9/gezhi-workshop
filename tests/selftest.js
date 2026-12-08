@@ -1,0 +1,162 @@
+/* 格纸工坊自检：验收场景 1-5 的自动化断言 */
+(function () {
+  'use strict';
+  var GZ = window.GZ;
+  var results = [];
+  function check(name, cond, detail) {
+    results.push({ name: name, ok: !!cond, detail: detail || '' });
+  }
+  function row(pg, r) { return pg.cells[r].join(''); }
+  function finish() {
+    var pass = results.filter(function (r) { return r.ok; }).length;
+    var lines = results.map(function (r) {
+      return (r.ok ? '[PASS] ' : '[FAIL] ') + r.name + (r.detail ? '  → ' + r.detail : '');
+    });
+    lines.unshift('通过 ' + pass + ' / ' + results.length + '\n');
+    var el = document.getElementById('out');
+    el.textContent = lines.join('\n');
+  }
+
+  try {
+    /* ---- 测试 1：留言条 ---- */
+    var d1 = GZ.newDoc('note');
+    var L1 = GZ.Layout.build(d1);
+    var p1 = L1.pages[0];
+    check('T1 单页', L1.pages.length === 1, '页数=' + L1.pages.length);
+    check('T1 标题逐格', row(p1, 0).slice(0, 4) === '李老师：', row(p1, 0).slice(0, 4));
+    check('T1 正文自动换行', p1.cells[2][8] === '您' && p1.cells[2][10] === '在' && row(p1, 3) === '您的办公桌上了。', row(p1, 3));
+    check('T1 中文标点保留', row(p1, 0).indexOf('：') >= 0 && row(p1, 2).indexOf('，') >= 0);
+    check('T1 署名右下角', p1.cells[16][10] === '小' && p1.cells[16][11] === '明', row(p1, 16));
+    check('T1 日期右下角', row(p1, 17) === '11月30日下午', row(p1, 17));
+    var prim1 = GZ.Render.primitives(L1, 0);
+    var rects1 = prim1.filter(function (x) { return x.t === 'rect'; }).length;
+    check('T1 无田字格辅助线', rects1 === d1.grid.rows * d1.grid.cols && prim1.every(function (x) {
+      return x.t === 'bg' || x.t === 'rect' || x.t === 'text';
+    }), '边框数=' + rects1 + '，期望=' + (d1.grid.rows * d1.grid.cols));
+    check('T1 SVG 可渲染', GZ.Render.toSVG(L1, 0).indexOf('<svg') === 0);
+
+    /* ---- 测试 2：连续动作描写 ---- */
+    var d2 = GZ.newDoc('action');
+    var L2 = GZ.Layout.build(d2);
+    var p2 = L2.pages[0];
+    check('T2 第一段', row(p2, 0).slice(0, 5) === '我放下书包', row(p2, 0).slice(0, 8));
+    check('T2 空行保留', row(p2, 2) === '', '第3行="' + row(p2, 2) + '"');
+    check('T2 第二段', row(p2, 3).slice(0, 6) === '老师拿起粉笔', row(p2, 3).slice(0, 8));
+    check('T2 第三段', row(p2, 5).slice(0, 5) === '我推开窗户', row(p2, 5).slice(0, 8));
+    check('T2 字节对应格', GZ.Layout.build(d2).stats.used > 40, '已用=' + L2.stats.used);
+
+    /* ---- 测试 3：自定义网格 ---- */
+    var d3 = GZ.newDoc('blank');
+    d3.page.size = 'A4'; d3.page.orientation = 'portrait';
+    d3.grid.rows = 15; d3.grid.cols = 18;
+    d3.grid.cellW = 8; d3.grid.cellH = 10;
+    d3.grid.lineWidth = 0.5;
+    d3.content = '自定义网格排版测试，一行文字逐格排列。';
+    var L3 = GZ.Layout.build(d3);
+    check('T3 网格尺寸', Math.abs(L3.stats.gridW - 144) < 0.01 && Math.abs(L3.stats.gridH - 150) < 0.01,
+      L3.stats.gridW + '×' + L3.stats.gridH);
+    check('T3 不溢出', !L3.stats.overflow);
+    check('T3 排版正确', row(L3.pages[0], 0).slice(0, 9) === '自定义网格排版测试', row(L3.pages[0], 0).slice(0, 10));
+    check('T3 线宽生效', GZ.Render.primitives(L3, 0).filter(function (x) { return x.t === 'rect'; })[0].sw === 0.5);
+
+    /* ---- 测试 4：合并 / 拆分 / 行高列宽 ---- */
+    var d4 = GZ.clone(d3);
+    d4.merges = [
+      { page: 0, r1: 0, c1: 0, r2: 0, c2: 2 },
+      { page: 0, r1: 2, c1: 3, r2: 4, c2: 3 }
+    ];
+    d4.rowHeights[0] = 14;
+    d4.colWidths[5] = 12;
+    var L4 = GZ.Layout.build(d4);
+    var rects4 = GZ.Render.primitives(L4, 0).filter(function (x) { return x.t === 'rect'; }).length;
+    check('T4 合并改变网格结构', rects4 === 15 * 18 - 2 - 2, '边框数=' + rects4);
+    check('T4 行高列宽生效', Math.abs(L4.geo.rowH[0] - 14) < 0.01 && Math.abs(L4.geo.colW[5] - 12) < 0.01);
+    check('T4 合并后文字不丢失', L4.stats.used > 0, '已用=' + L4.stats.used);
+
+    /* ---- 测试 5：DOCX 原生表格 ---- */
+    var bytes = GZ.Export.buildDOCX(d4, L4);
+    var xml = new TextDecoder('utf-8').decode(bytes);
+    check('DOCX ZIP 头', bytes[0] === 0x50 && bytes[1] === 0x4b, '首字节=' + bytes[0] + ',' + bytes[1]);
+    check('DOCX 原生表格', xml.indexOf('<w:tbl>') >= 0);
+    check('DOCX 单元格数量', (xml.match(/<w:tc>/g) || []).length === 268,
+      'w:tc 数量=' + (xml.match(/<w:tc>/g) || []).length);
+    check('DOCX 横向合并 gridSpan', xml.indexOf('<w:gridSpan w:val="3"/>') >= 0);
+    check('DOCX 纵向合并 vMerge', xml.indexOf('<w:vMerge w:val="restart"/>') >= 0 && xml.indexOf('<w:vMerge/>') >= 0);
+    check('DOCX 中文字体', xml.indexOf('宋体') >= 0);
+    check('DOCX 页面尺寸', xml.indexOf('<w:pgSz') >= 0 && xml.indexOf('w:w="11906"') >= 0, 'A4=11906 twips');
+    check('DOCX 表格边框', xml.indexOf('<w:tblBorders>') >= 0 && xml.indexOf('w:insideV') >= 0);
+    check('DOCX 中文内容', xml.indexOf('>自</w:t>') >= 0 && xml.indexOf('>义</w:t>') >= 0 && xml.indexOf('>测</w:t>') >= 0);
+
+    /* ---- 测试 6：PDF ---- */
+    var canvas = document.createElement('canvas');
+    GZ.Render.drawPageToCanvas(L1, 0, canvas, 72);
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    var bin = atob(dataUrl.split(',')[1]);
+    var jpeg = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+    var pdf = GZ.Export.buildPDF([{
+      jpeg: jpeg, wpx: canvas.width, hpx: canvas.height,
+      wpt: L1.pages[0].width * 72 / 25.4, hpt: L1.pages[0].height * 72 / 25.4
+    }]);
+    var pdfText = new TextDecoder('latin1').decode(pdf);
+    check('PDF 文件头', pdfText.indexOf('%PDF-1.4') === 0);
+    check('PDF A4 MediaBox', pdfText.indexOf('/MediaBox [0 0 595.28 841.89]') >= 0);
+    check('PDF 图像嵌入', pdfText.indexOf('/DCTDecode') >= 0 && pdfText.indexOf('/Im0 Do') >= 0);
+    check('PDF xref 完整', pdfText.indexOf('xref\n0 ') > 0 && pdfText.indexOf('%%EOF') > 0);
+
+    /* ---- 测试 7：PNG 画布 ---- */
+    var c2 = document.createElement('canvas');
+    GZ.Render.drawPageToCanvas(L1, 0, c2, 300);
+    check('PNG 300dpi 尺寸', c2.width === 2480 && c2.height === 3508, c2.width + '×' + c2.height);
+    check('Canvas 水平居中映射', c2.getContext('2d').textAlign === 'center', 'textAlign=' + c2.getContext('2d').textAlign);
+    var c3 = document.createElement('canvas');
+    GZ.Render.drawPageToCanvas(L1, 0, c3, 72);
+    var img = c3.getContext('2d').getImageData(0, 0, c3.width, c3.height).data;
+    var nonWhite = 0;
+    for (var k = 0; k < img.length; k += 4) if (img[k] < 230 || img[k + 1] < 230 || img[k + 2] < 230) nonWhite++;
+    check('PNG 含线条与文字', nonWhite > 500, '非白像素=' + nonWhite);
+
+    /* ---- 测试 8：自动分页 ---- */
+    var d8 = GZ.newDoc('blank');
+    d8.grid.rows = 10; d8.grid.cols = 10;
+    d8.content = new Array(141).join('文');
+    var L8 = GZ.Layout.build(d8);
+    check('自动分页', L8.pages.length === 2, '页数=' + L8.pages.length);
+    check('分页后数据完整', L8.stats.used === 140, '已用=' + L8.stats.used);
+
+    /* ---- 测试 9：自由排版 / 空格模式 ---- */
+    var d9 = GZ.newDoc('blank');
+    d9.content = '不该自动出现';
+    d9.layout.mode = 'free';
+    d9.overrides = { '0:0:0': '测', '0:1:2': '试' };
+    var L9 = GZ.Layout.build(d9);
+    check('自由排版不自动填充', row(L9.pages[0], 0).indexOf('不') < 0 && L9.pages[0].cells[0][0] === '测' && L9.pages[0].cells[1][2] === '试');
+    var d10 = GZ.newDoc('blank');
+    d10.content = 'a b';
+    d10.text.spaceMode = 'gap';
+    check('空格不占格', row(GZ.Layout.build(d10).pages[0], 0).slice(0, 2) === 'ab');
+    d10.text.spaceMode = 'cell';
+    check('空格占一格', row(GZ.Layout.build(d10).pages[0], 0).slice(0, 3) === 'a b');
+
+    /* ---- 测试 10：多页导出 ---- */
+    var multiDocx = new TextDecoder('utf-8').decode(GZ.Export.buildDOCX(d8, L8));
+    check('DOCX 多页分页符', (multiDocx.match(/<w:br w:type="page"\/>/g) || []).length === L8.pages.length - 1);
+    var multiPdf = new TextDecoder('latin1').decode(GZ.Export.buildPDF([
+      { jpeg: jpeg, wpx: canvas.width, hpx: canvas.height, wpt: 595.28, hpt: 841.89 },
+      { jpeg: jpeg, wpx: canvas.width, hpx: canvas.height, wpt: 595.28, hpt: 841.89 }
+    ]));
+    check('PDF 多页计数', multiPdf.indexOf('/Count 2') >= 0);
+
+    /* ---- 测试 11：本地存储往返 ---- */
+    var raw = localStorage.getItem(GZ.STORAGE_KEY);
+    GZ.Store.save(d3);
+    var loaded = GZ.Store.load();
+    check('本地存储往返', loaded.grid.rows === 15 && loaded.grid.cols === 18 && loaded.content === d3.content);
+    if (raw === null) localStorage.removeItem(GZ.STORAGE_KEY);
+    else localStorage.setItem(GZ.STORAGE_KEY, raw);
+  } catch (e) {
+    results.push({ name: '自检执行异常', ok: false, detail: e.message + '\n' + e.stack });
+  }
+
+  finish();
+})();
