@@ -39,6 +39,7 @@
         <summary>页面设置</summary>
         <div class="group">
           <label>纸张尺寸<select id="pageSize" class="sel">
+            <option value="auto">自动（跟随网格）</option>
             <option value="A4">A4</option><option value="A5">A5</option>
             <option value="B5">B5</option><option value="custom">自定义</option>
           </select></label>
@@ -72,6 +73,7 @@
             <label>格宽(mm)<input id="cellW" class="num" type="number" min="2" max="50" step="0.5"></label>
             <label>格高(mm)<input id="cellH" class="num" type="number" min="2" max="50" step="0.5"></label>
           </div>
+          <label>行间距(mm)<input id="rowGap" class="num" type="number" min="0" max="20" step="0.5" title="每行格子下方留白；0 表示行与行紧挨"></label>
           <label>网格类型<select id="gridMode" class="sel">
             <option value="rect">普通矩形格（无辅助线）</option>
             <option value="square">正方形格（宽高相等）</option>
@@ -174,6 +176,10 @@
             <button id="saveTemplate" class="btn small">另存模板</button>
           </div>
           <label>PDF 分辨率(dpi)<input id="pdfDpi" class="num" type="number" min="72" max="600" step="30"></label>
+          <label>PDF 模式<select id="pdfMode" class="sel">
+            <option value="bitmap">整页位图（兼容性最好）</option>
+            <option value="vector-grid">矢量网格 + 高清中文文字</option>
+          </select></label>
           <label>PNG 分辨率(dpi)<input id="pngDpi" class="num" type="number" min="72" max="600" step="30"></label>
           <label>PNG 导出范围<select id="pngScope" class="sel">
             <option value="all">全部页面</option><option value="current">仅当前页</option>

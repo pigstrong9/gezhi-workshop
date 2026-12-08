@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>格纸工坊 · 默认 UI 验证</title></head>
+<body>
+<pre id="result">PENDING</pre>
+<iframe id="app" src="../index.html" style="width:900px;height:600px"></iframe>
+<script>
+(function () {
+  var f = document.getElementById('app');
+  f.addEventListener('load', function () {
+    var d = f.contentDocument;
+    function v(id) { var e = d.getElementById(id); return e ? e.value : null; }
+    var result = {
+      title: f.contentDocument.title,
+      size: v('pageSize'), orientation: v('orientation'),
+      width: v('pageW'), height: v('pageH'), widthDisabled: d.getElementById('pageW').disabled,
+      margins: [v('marginT'), v('marginR'), v('marginB'), v('marginL')],
+      rows: v('rows'), cols: v('cols'), cellW: v('cellW'), cellH: v('cellH'), rowGap: v('rowGap'),
+      lineColor: v('lineColor'), lineWidth: v('lineWidth'), lineStyle: v('lineStyle'),
+      font: v('fontFamily'),
+      fontOptions: Array.prototype.map.call(d.getElementById('fontFamily').options, function (o) { return o.value; }),
+      svgCount: d.querySelectorAll('svg').length,
+      errors: window.__errors || []
+    };
+    document.getElementById('result').textContent = JSON.stringify(result);
+  });
+})();
+</script>
+</body>
+</html>

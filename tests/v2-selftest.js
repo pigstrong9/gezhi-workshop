@@ -1,0 +1,311 @@
+/* V2 自检：溢出、自动适配、Word 质量、矢量网格 PDF、grapheme 分格与离线静态检查 */
+(function () {
+  'use strict';
+  var GZ = window.GZ;
+  var fs = typeof require === 'function' ? require('fs') : null;
+  var path = typeof require === 'function' ? require('path') : null;
+  var results = [];
+  function check(name, cond, detail) {
+    results.push({ name: name, ok: !!cond, detail: detail || '' });
+  }
+  function decode(bytes) { return new TextDecoder('utf-8').decode(bytes); }
+  function unzipEntry(bytes, wanted) {
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var off = 0;
+    while (off + 30 <= bytes.length && dv.getUint32(off, true) === 0x04034b50) {
+      var n = dv.getUint16(off + 26, true), e = dv.getUint16(off + 28, true);
+      var size = dv.getUint32(off + 18, true);
+      var name = decode(bytes.slice(off + 30, off + 30 + n));
+      var start = off + 30 + n + e;
+      if (name === wanted) return decode(bytes.slice(start, start + size));
+      off = start + size;
+    }
+    return '';
+  }
+  function finish() {
+    var pass = results.filter(function (r) { return r.ok; }).length;
+    var lines = results.map(function (r) {
+      return (r.ok ? '[PASS] ' : '[FAIL] ') + r.name + (r.detail ? '  → ' + r.detail : '');
+    });
+    lines.unshift('V2 通过 ' + pass + ' / ' + results.length + '\n');
+    var el = document.getElementById('out2');
+    if (el) el.textContent = lines.join('\n');
+  }
+
+  try {
+    /* ---- 横向 / 纵向溢出 ---- */
+    var dx = GZ.newDoc('blank');
+    dx.page.size = 'A5'; dx.page.width = 148; dx.page.height = 210;
+    dx.grid.rows = 15; dx.grid.cols = 15; dx.grid.cellW = 10; dx.grid.cellH = 10;
+    var Lx = GZ.Layout.build(dx);
+    check('V2 横向超纸张标记', Lx.stats.overflowX && !Lx.stats.overflowY,
+      '超出=' + Lx.stats.overflowW.toFixed(1) + 'mm, contentW=' + Lx.stats.contentW);
+    check('V2 横向超出量正确', Math.abs(Lx.stats.overflowW - 22) < 0.01,
+      String(Lx.stats.overflowW));
+
+    var dy = GZ.clone(dx);
+    dy.grid.rows = 20; dy.grid.cols = 10;
+    var Ly = GZ.Layout.build(dy);
+    check('V2 纵向超纸张标记', Ly.stats.overflowY && !Ly.stats.overflowX,
+      '超出=' + Ly.stats.overflowH.toFixed(1) + 'mm');
+
+    /* ---- 自动缩小 / 行列建议 ---- */
+    var opts = GZ.Layout.suggestFit(dx, Lx);
+    var shrink = opts.filter(function (o) { return o.id === 'shrink'; })[0];
+    var rc = opts.filter(function (o) { return o.id === 'rowsCols'; })[0];
+    check('V2 提供缩小与行列建议', !!shrink && !!rc,
+      opts.map(function (o) { return o.id; }).join(','));
+    if (shrink) {
+      var fixed = shrink.apply(dx);
+      var Lf = GZ.Layout.build(fixed);
+      check('V2 自动缩小后不溢出', !Lf.stats.overflow,
+        fixed.grid.cols + '×' + fixed.grid.cellW + 'mm → gridW=' + Lf.stats.gridW.toFixed(1));
+      check('V2 自动缩小不修改原文档', dx.grid.cellW === 10 && dx.grid.cellH === 10);
+    }
+    if (rc) {
+      var resized = rc.apply(dx);
+      var Lr = GZ.Layout.build(resized);
+      check('V2 行列建议后不溢出', !Lr.stats.overflow,
+        resized.grid.rows + '行 × ' + resized.grid.cols + '列');
+    }
+
+    /* ---- 导出前阻断，不允许静默裁切 ---- */
+    var err = GZ.Export.checkOverflow(dx, Lx);
+    check('V2 溢出导出被阻断', !!err && err.name === 'OverflowError', err && err.message);
+    var threw = false;
+    try { GZ.Export.buildDOCX(dx, Lx); } catch (e) { threw = e.name === 'OverflowError'; }
+    check('V2 DOCX 构建拒绝溢出', threw);
+    var forced = GZ.Export.buildDOCX(dx, Lx, { allowOverflow: true });
+    check('V2 显式允许后才导出', forced && forced[0] === 0x50);
+
+    /* ---- Word：内边距、字体、行高、页面 ---- */
+    var dw = GZ.newDoc('note');
+    var Lw = GZ.Layout.build(dw);
+    var wx = decode(GZ.Export.buildDOCX(dw, Lw));
+    check('Word 单元格内边距归零',
+      wx.indexOf('<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/>' +
+        '<w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>') >= 0);
+    check('Word 表格间距归零', wx.indexOf('<w:tblCellSpacing w:w="0" w:type="dxa"/>') >= 0);
+    check('Word 固定列宽布局', wx.indexOf('<w:tblLayout w:type="fixed"/>') >= 0);
+    check('Word 垂直对齐', wx.indexOf('<w:vAlign w:val="center"/>') >= 0);
+    check('Word 取消文档网格吸附', wx.indexOf('<w:snapToGrid w:val="0"/>') >= 0);
+    check('Word 段落零缩进', wx.indexOf('<w:ind w:left="0" w:right="0" w:firstLine="0"/>') >= 0);
+    check('Word 字体表部件', decode(GZ.Export.buildDOCX(dw, Lw)).indexOf('fontTable') >= 0 ||
+      unzipEntry(GZ.Export.buildDOCX(dw, Lw), '[Content_Types].xml').indexOf('fontTable.xml') >= 0);
+    check('Word 页面边距', wx.indexOf('<w:pgMar w:top="567"') >= 0,
+      '10mm=567twips');
+
+    var dc = GZ.clone(dw);
+    dc.text.fontFamily = '华文楷体';
+    var wc = decode(GZ.Export.buildDOCX(dc, GZ.Layout.build(dc)));
+    check('Word 自定义字体映射到 OOXML', wc.indexOf('w:ascii="华文楷体"') >= 0 &&
+      wc.indexOf('w:eastAsia="华文楷体"') >= 0);
+    check('Word fontTable 含自定义字体',
+      unzipEntry(GZ.Export.buildDOCX(dc, GZ.Layout.build(dc)), 'word/fontTable.xml')
+        .indexOf('华文楷体') >= 0);
+
+    var db = GZ.clone(dw);
+    db.text.fontSize = 36; db.text.autoFit = false; db.grid.cellH = 8;
+    var wb = decode(GZ.Export.buildDOCX(db, GZ.Layout.build(db)));
+    check('Word 字号超行高时放宽行高', wb.indexOf('w:hRule="atLeast"') >= 0);
+
+    var da = GZ.clone(dw);
+    da.grid.cellW = 4; da.grid.cellH = 5; da.text.autoFit = true;
+    da.overrides = { '0:0:0': '这是一段很长的文字用来强制自动缩小' };
+    var wa = decode(GZ.Export.buildDOCX(da, GZ.Layout.build(da)));
+    var sizes = (wa.match(/<w:sz w:val="(\d+)"/g) || []).map(function (s) {
+      return parseInt(s.match(/\d+/)[0], 10);
+    });
+    check('Word 自动缩小字号与预览一致', sizes.length > 0 && sizes[0] < 22,
+      '首个有字单元格 half-point=' + sizes[0]);
+
+    /* ---- Word：跨行跨列合并结构 ---- */
+    var dm = GZ.newDoc('blank');
+    dm.grid.rows = 6; dm.grid.cols = 6; dm.grid.cellW = 8; dm.grid.cellH = 8;
+    dm.merges = [
+      { page: 0, r1: 0, c1: 0, r2: 0, c2: 2 },
+      { page: 0, r1: 2, c1: 3, r2: 4, c2: 3 },
+      { page: 0, r1: 1, c1: 4, r2: 2, c2: 5 }
+    ];
+    var dmx = decode(GZ.Export.buildDOCX(dm, GZ.Layout.build(dm)));
+    check('Word 跨列合并 gridSpan', dmx.indexOf('<w:gridSpan w:val="3"/>') >= 0 &&
+      dmx.indexOf('<w:gridSpan w:val="2"/>') >= 0);
+    check('Word 跨行合并 restart/continue',
+      (dmx.match(/<w:vMerge w:val="restart"\/>/g) || []).length === 2 &&
+      (dmx.match(/<w:vMerge\/>/g) || []).length === 6,
+      'restart=' + (dmx.match(/<w:vMerge w:val="restart"\/>/g) || []).length +
+      ', continue=' + (dmx.match(/<w:vMerge\/>/g) || []).length);
+    check('Word 合并后单元格数', (dmx.match(/<w:tc>/g) || []).length === 61,
+      String((dmx.match(/<w:tc>/g) || []).length));
+    check('Word 行不跨页拆分', dmx.indexOf('<w:cantSplit/>') >= 0);
+
+    /* ---- Word：多页 ---- */
+    var dp = GZ.newDoc('blank');
+    dp.grid.rows = 5; dp.grid.cols = 5;
+    dp.content = new Array(61).join('文');
+    var Lp = GZ.Layout.build(dp);
+    var wpx = decode(GZ.Export.buildDOCX(dp, Lp));
+    check('Word 多页表格数量', (wpx.match(/<w:tbl>/g) || []).length === Lp.pages.length,
+      'tables=' + (wpx.match(/<w:tbl>/g) || []).length + ', pages=' + Lp.pages.length);
+    check('Word 多页分页符', (wpx.match(/<w:br w:type="page"\/>/g) || []).length === Lp.pages.length - 1);
+
+    /* ---- PDF：矢量网格 / 多页 / 自定义尺寸 ---- */
+    var jpeg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]);
+    var p1 = GZ.Export.buildPDF([{
+      jpeg: jpeg, wpx: 10, hpx: 10, wpt: 400, hpt: 600,
+      paths: [{ x: 10, y: 20, w: 30, h: 40, color: '#9099A3', sw: 0.25, dash: false }]
+    }]);
+    var ptxt = new TextDecoder('latin1').decode(p1);
+    check('PDF 矢量网格绘图指令', ptxt.indexOf(' re S') >= 0 && ptxt.indexOf(' RG') >= 0 &&
+      ptxt.indexOf('2.8346 0 0 -2.8346 0 600.00 cm') >= 0);
+    check('PDF 位图文字层仍存在', ptxt.indexOf('/Im0 Do') >= 0 && ptxt.indexOf('/DCTDecode') >= 0);
+    var p0 = GZ.Export.buildPDF([{ jpeg: jpeg, wpx: 10, hpx: 10, wpt: 595.28, hpt: 841.89 }]);
+    check('PDF 位图模式不产生矢量路径',
+      new TextDecoder('latin1').decode(p0).indexOf(' re S') < 0);
+    var pm = GZ.Export.buildPDF([
+      { jpeg: jpeg, wpx: 10, hpx: 10, wpt: 400, hpt: 600, paths: [] },
+      { jpeg: jpeg, wpx: 10, hpx: 10, wpt: 400, hpt: 600, paths: [] }
+    ]);
+    var pmt = new TextDecoder('latin1').decode(pm);
+    check('PDF 多页与自定义尺寸', pmt.indexOf('/Count 2') >= 0 &&
+      pmt.indexOf('/MediaBox [0 0 400.00 600.00]') >= 0);
+
+    /* ---- grapheme cluster 分格 ---- */
+    var family = '👨‍👩‍👧‍👦', combining = 'e\u0301', flag = '🇨🇳';
+    var du = GZ.newDoc('blank');
+    du.grid.rows = 3; du.grid.cols = 20; du.grid.cellW = 8; du.grid.cellH = 8;
+    du.content = family + combining + flag + '，A1';
+    var Lu = GZ.Layout.build(du);
+    var row0 = Lu.pages[0].cells[0];
+    check('Emoji ZWJ 序列同格', row0.indexOf(family) >= 0, row0.join('|'));
+    check('组合字符同格', row0.indexOf(combining) >= 0);
+    check('国旗 emoji 同格', row0.indexOf(flag) >= 0);
+    check('中文标点与英文数字规则不变',
+      row0.filter(function (x) { return x === '，' || x === 'A' || x === '1'; }).length === 3);
+    var fb = GZ.Text.segmentFallback(family + combining + flag);
+    check('Intl.Segmenter 缺失时的回退',
+      fb.length === 3 && fb[0] === family && fb[1] === combining && fb[2] === flag,
+      JSON.stringify(fb));
+    check('Node 环境使用 Intl.Segmenter', GZ.Text.isGraphemeAware);
+
+    /* ---- 行间距（每行独立、行间留白） ---- */
+    var dg = GZ.newDoc('blank');
+    dg.grid.rows = 3; dg.grid.cols = 2;
+    dg.grid.cellW = 10; dg.grid.cellH = 10; dg.grid.rowGap = 2;
+    var Lg = GZ.Layout.build(dg);
+    check('行间距计入网格高度', Math.abs(Lg.stats.gridH - 34) < 0.01 &&
+      Math.abs(Lg.geo.yPos[1] - 12) < 0.01,
+      'gridH=' + Lg.stats.gridH + ', y1=' + Lg.geo.yPos[1]);
+    var rectsG = GZ.Render.primitives(Lg, 0).filter(function (p) { return p.t === 'rect'; });
+    check('行间不画竖线', rectsG.length === 6 &&
+      Math.abs(rectsG[2].y - rectsG[0].y - 12) < 0.01,
+      'rects=' + rectsG.length + ', 行距=' + (rectsG[2].y - rectsG[0].y));
+    check('行间空白不选中格子', GZ.Render.cellAtPoint(Lg, 0, Lg.geo.ox + 1, Lg.geo.oy + 11) === null &&
+      !!GZ.Render.cellAtPoint(Lg, 0, Lg.geo.ox + 1, Lg.geo.oy + 5));
+    var dgm = GZ.clone(dg);
+    dgm.merges = [{ page: 0, r1: 0, c1: 0, r2: 2, c2: 0 }];
+    var Lgm = GZ.Layout.build(dgm);
+    check('跨行合并包含行间距',
+      Math.abs(GZ.Render.cellBox(Lgm.geo, Lgm.pages[0], 0, 0).h - 34) < 0.01,
+      'merged h=' + GZ.Render.cellBox(Lgm.geo, Lgm.pages[0], 0, 0).h);
+    var xg = decode(GZ.Export.buildDOCX(dg, Lg));
+    check('Word 插入无边框间隔行', (xg.match(/<w:tr>/g) || []).length === 5 &&
+      xg.indexOf('<w:top w:val="nil"/>') >= 0 &&
+      xg.indexOf('<w:trHeight w:val="113" w:hRule="exact"/>') >= 0,
+      'tr=' + (xg.match(/<w:tr>/g) || []).length);
+    var xgm = decode(GZ.Export.buildDOCX(dgm, Lgm));
+    check('Word 跨行合并在间隔行延续',
+      (xgm.match(/<w:vMerge\/>/g) || []).length === 4,
+      'continue=' + (xgm.match(/<w:vMerge\/>/g) || []).length);
+
+    /* ---- V3/V4：默认 13×14、自动纸张、内置方正楷体简体 ---- */
+    var dDef = GZ.newDoc('blank');
+    check('默认网格 14 列 13 行、行间距 2mm',
+      dDef.grid.cols === 14 && dDef.grid.rows === 13 && dDef.grid.rowGap === 2,
+      dDef.grid.cols + '×' + dDef.grid.rows + ' gap=' + dDef.grid.rowGap);
+    check('默认四边边距 10mm',
+      dDef.page.marginTop === 10 && dDef.page.marginRight === 10 &&
+      dDef.page.marginBottom === 10 && dDef.page.marginLeft === 10);
+    check('默认纸张为自动档位', dDef.page.size === 'auto', dDef.page.size);
+    check('旧版本地存档自动套用新默认',
+      (function () {
+        var old = {
+          version: '1.0.0',
+          page: { size: 'A4', marginTop: 18, marginRight: 18, marginBottom: 18, marginLeft: 18 },
+          grid: { rows: 14, cols: 13, rowGap: 0 },
+          text: { fontFamily: 'SimSun' }
+        };
+        var n = GZ.normalizeDoc(old);
+        return n.grid.rows === 13 && n.grid.cols === 14 && n.grid.rowGap === 2 &&
+          n.page.marginTop === 10 && n.page.size === 'auto' &&
+          n.text.fontFamily === '方正楷体简体';
+      })());
+    check('默认字体为方正楷体简体', dDef.text.fontFamily === '方正楷体简体',
+      dDef.text.fontFamily);
+    check('已移除方正教材规范楷体选项',
+      !GZ.FONTS.some(function (f) { return f.value === '方正教材规范楷体'; }));
+    check('旧存档中的已移除字体映射到内置字体',
+      GZ.normalizeDoc({ version: '1.1.0', text: { fontFamily: '方正教材规范楷体' } })
+        .text.fontFamily === '方正楷体简体');
+
+    check('字体表含内置方正楷体简体',
+      GZ.FONTS.some(function (f) {
+        return f.value === '方正楷体简体' && f.docx === '方正楷体简体' && f.local;
+      }));
+    var dLocal = GZ.clone(dDef);
+    dLocal.text.fontFamily = '方正楷体简体';
+    dLocal.content = '楷';
+    var xl = decode(GZ.Export.buildDOCX(dLocal, GZ.Layout.build(dLocal)));
+    check('方正楷体简体写入 OOXML',
+      xl.indexOf('w:eastAsia="方正楷体简体"') >= 0 &&
+      unzipEntry(GZ.Export.buildDOCX(dLocal, GZ.Layout.build(dLocal)), 'word/fontTable.xml')
+        .indexOf('方正楷体简体') >= 0);
+
+    var dAuto = GZ.newDoc('blank');
+    dAuto.grid.rows = 3; dAuto.grid.cols = 4;
+    dAuto.grid.cellW = 10; dAuto.grid.cellH = 10; dAuto.grid.rowGap = 2;
+    var LA = GZ.Layout.build(dAuto);
+    check('自动纸张宽 = 网格宽 + 左右边距 + 舍入余量',
+      Math.abs(dAuto.page.width - 62) < 0.01, 'page.width=' + dAuto.page.width);
+    check('自动纸张高 = 网格高 + 行间距 + 上下边距 + 舍入余量',
+      Math.abs(dAuto.page.height - 56) < 0.01, 'page.height=' + dAuto.page.height);
+    check('自动纸张下网格不溢出', !LA.stats.overflow &&
+      LA.pages[0].width === dAuto.page.width && LA.pages[0].height === dAuto.page.height);
+    var xa = decode(GZ.Export.buildDOCX(dAuto, LA));
+    var tw = Math.round(dAuto.page.width / 25.4 * 1440);
+    var th = Math.round(dAuto.page.height / 25.4 * 1440);
+    check('自动纸张写入 Word pgSz',
+      xa.indexOf('<w:pgSz w:w="' + tw + '" w:h="' + th + '"') >= 0, tw + '×' + th);
+    dAuto.grid.cols = 6;
+    var LA2 = GZ.Layout.build(dAuto);
+    check('自动纸张随列数实时变化',
+      Math.abs(dAuto.page.width - 82) < 0.01 && LA2.pages[0].width === dAuto.page.width,
+      'page.width=' + dAuto.page.width);
+    dAuto.page.size = 'A4'; dAuto.page.width = 210; dAuto.page.height = 297;
+    GZ.Layout.build(dAuto);
+    check('切换固定纸张后不再回写',
+      dAuto.page.width === 210 && dAuto.page.height === 297,
+      dAuto.page.width + '×' + dAuto.page.height);
+
+    /* ---- 离线静态检查 ---- */
+    if (fs && path) {
+      var root = path.join(__dirname, '..');
+      var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+      var srcs = (html.match(/(?:src|href)="([^"]+)"/g) || []);
+      check('页面只引用本地资源', srcs.every(function (s) {
+        return !/https?:\/\//i.test(s);
+      }), srcs.join(' '));
+      var jsFiles = ['constants', 'store', 'layout', 'render', 'zip', 'export', 'app'];
+      var netCalls = [];
+      jsFiles.forEach(function (n) {
+        var code = fs.readFileSync(path.join(root, 'js', n + '.js'), 'utf8');
+        if (/\b(fetch|XMLHttpRequest|importScripts|navigator\.sendBeacon)\s*\(/.test(code)) netCalls.push(n);
+      });
+      check('运行时无网络请求代码', netCalls.length === 0, netCalls.join(','));
+    }
+  } catch (e) {
+    results.push({ name: 'V2 自检执行异常', ok: false, detail: e.message + '\n' + e.stack });
+  }
+
+  finish();
+})();

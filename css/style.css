@@ -1,3 +1,10 @@
+/* 随项目附带的字体：file:// 断网打开时无需系统安装也能显示 */
+@font-face {
+  font-family: "方正楷体简体";
+  src: url("../fonts/方正楷体简体.ttf") format("truetype");
+  font-display: swap;
+}
+
 :root {
   --bg: #f4f6f8;
   --panel: #ffffff;
@@ -72,6 +79,7 @@ button { cursor: pointer; }
 .sel { max-width: 100%; }
 .num { width: 100%; }
 .text { width: 100%; }
+.sel:disabled, .num:disabled { background: #f3f5f7; color: var(--muted); cursor: not-allowed; }
 
 /* ---------- 主工作区 ---------- */
 .workspace {
@@ -170,6 +178,9 @@ button { cursor: pointer; }
   margin-top: 8px; padding: 7px 9px; border-left: 3px solid var(--danger);
   background: #fdf2f0; color: #8d3d34; font-size: 11.5px; line-height: 1.5;
 }
+.warn-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.warn-btn { background: #fff; border-color: #d7aaa4; color: #8d3d34; }
+.warn-btn:hover { background: #fff6f4; border-color: var(--danger); }
 .tips { border-top: 1px solid var(--line); padding: 10px 13px 16px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
 .tips b { color: var(--ink); }
 .tips ul { margin: 6px 0 0; padding-left: 17px; }

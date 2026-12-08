@@ -16,7 +16,7 @@ var fakeCtx = {
     return { data: data };
   }
 };
-var outEl = { textContent: '' };
+var outEls = {};
 global.document = {
   createElement: function (tag) {
     if (tag === 'canvas') {
@@ -31,7 +31,10 @@ global.document = {
     }
     return {};
   },
-  getElementById: function () { return outEl; }
+  getElementById: function (id) {
+    if (!outEls[id]) outEls[id] = { textContent: '' };
+    return outEls[id];
+  }
 };
 global.localStorage = {
   _s: {},
@@ -45,4 +48,7 @@ global.atob = global.atob || function (s) { return Buffer.from(s, 'base64').toSt
   require(path.join(__dirname, '..', 'js', name + '.js'));
 });
 require('./selftest.js');
-console.log(outEl.textContent);
+require('./v2-selftest.js');
+console.log(outEls.out.textContent);
+console.log(outEls.out2.textContent);
+if (/\[FAIL\]/.test(outEls.out.textContent + outEls.out2.textContent)) process.exitCode = 1;

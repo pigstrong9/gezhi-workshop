@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>格纸工坊 · 浏览器导出验证载体</title>
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<pre id="result">PENDING</pre>
+<script src="../js/constants.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/layout.js"></script>
+<script src="../js/render.js"></script>
+<script src="../js/zip.js"></script>
+<script src="../js/export.js"></script>
+<script>
+(function () {
+  'use strict';
+  var errors = [];
+  window.addEventListener('error', function (e) { errors.push(String(e.message)); });
+  function b64(bytes) {
+    var s = '', step = 0x8000;
+    for (var i = 0; i < bytes.length; i += step) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return btoa(s);
+  }
+  function png(doc, layout, dpi) {
+    var canvas = document.createElement('canvas');
+    GZ.Render.drawPageToCanvas(layout, 0, canvas, dpi || 200);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+  var out = { errors: errors, files: {} };
+  /* 默认字体为本地 @font-face，必须等字体加载完成后再绘制，
+   * 否则 Canvas 会先用回退字体生成 PNG / PDF 文字层。 */
+  var df, Lf;
+  function run() {
+  try {
+    var d1 = GZ.newDoc('note');
+    var L1 = GZ.Layout.build(d1);
+    out.ua = navigator.userAgent;
+    out.grapheme = GZ.Text.isGraphemeAware;
+    out.pages = L1.pages.length;
+    out.resources = performance.getEntriesByType('resource').map(function (r) { return r.name; });
+    out.files['note.docx'] = b64(GZ.Export.buildDOCX(d1, L1));
+    out.files['note-bitmap.pdf'] = b64(GZ.Export.buildPDFBytes(d1, L1, 200, { mode: 'bitmap' }));
+    out.files['note-vector-grid.pdf'] = b64(GZ.Export.buildPDFBytes(d1, L1, 200, { mode: 'vector-grid' }));
+    out.files['note.png'] = png(d1, L1, 200);
+
+    var dm = GZ.newDoc('blank');
+    dm.grid.rows = 6; dm.grid.cols = 6; dm.grid.cellW = 8; dm.grid.cellH = 8;
+    dm.merges = [
+      { page: 0, r1: 0, c1: 0, r2: 0, c2: 2 },
+      { page: 0, r1: 2, c1: 3, r2: 4, c2: 3 },
+      { page: 0, r1: 1, c1: 4, r2: 2, c2: 5 }
+    ];
+    dm.overrides = { '0:0:0': '跨列合并', '0:2:3': '跨行' };
+    var Lm = GZ.Layout.build(dm);
+    out.files['merges.docx'] = b64(GZ.Export.buildDOCX(dm, Lm));
+    out.files['merges.png'] = png(dm, Lm, 200);
+
+    var dp = GZ.newDoc('blank');
+    dp.grid.rows = 5; dp.grid.cols = 5;
+    dp.content = new Array(61).join('文');
+    var Lp = GZ.Layout.build(dp);
+    out.multiPages = Lp.pages.length;
+    out.files['multi.docx'] = b64(GZ.Export.buildDOCX(dp, Lp));
+    out.files['multi.pdf'] = b64(GZ.Export.buildPDFBytes(dp, Lp, 150, { mode: 'bitmap' }));
+
+    var du = GZ.newDoc('blank');
+    du.content = '👨‍👩‍👧‍👦e\u0301🇨🇳，A1';
+    var Lu = GZ.Layout.build(du);
+    out.unicodeCells = Lu.pages[0].cells[0].slice(0, 6);
+    out.files['unicode.png'] = png(du, Lu, 200);
+
+    var dr = GZ.newDoc('blank');
+    dr.name = '行间距示例';
+    dr.grid.rows = 8; dr.grid.cols = 16; dr.grid.cellW = 10; dr.grid.cellH = 8;
+    dr.grid.rowGap = 2;
+    dr.content = '每一行格子之间留出空白，竖线不贯通。';
+    var Lr = GZ.Layout.build(dr);
+    out.rowGapGridH = Lr.stats.gridH;
+    out.files['rowgap.png'] = png(dr, Lr, 200);
+    out.files['rowgap.docx'] = b64(GZ.Export.buildDOCX(dr, Lr));
+    out.files['rowgap.pdf'] = b64(GZ.Export.buildPDFBytes(dr, Lr, 200, { mode: 'vector-grid' }));
+    var drm = GZ.clone(dr);
+    drm.merges = [{ page: 0, r1: 1, c1: 2, r2: 4, c2: 2 }];
+    out.files['rowgap-merge.docx'] = b64(GZ.Export.buildDOCX(drm, GZ.Layout.build(drm)));
+
+    var dx = GZ.newDoc('blank');
+    dx.page.size = 'A5'; dx.page.width = 148; dx.page.height = 210;
+    dx.grid.rows = 15; dx.grid.cols = 15;
+    var Lx = GZ.Layout.build(dx);
+    var err = GZ.Export.checkOverflow(dx, Lx);
+    out.overflow = err ? { name: err.name, message: err.message, suggestions: err.suggestions.map(function (s) { return s.id; }) } : null;
+    var fixed = GZ.Layout.suggestFit(dx, Lx)[0].apply(dx);
+    out.overflowFixed = !GZ.Layout.build(fixed).stats.overflow;
+    out.localStorageAvailable = (function () {
+      try { localStorage.setItem('gz:probe', '1'); localStorage.removeItem('gz:probe'); return true; }
+      catch (e) { return false; }
+    })();
+    var defDoc = GZ.newDoc('blank');
+    out.appDefaults = {
+      cols: defDoc.grid.cols, rows: defDoc.grid.rows, gap: defDoc.grid.rowGap,
+      size: defDoc.page.size, width: defDoc.page.width, height: defDoc.page.height,
+      margins: [defDoc.page.marginTop, defDoc.page.marginRight,
+        defDoc.page.marginBottom, defDoc.page.marginLeft]
+    };
+    out.fontOption = !GZ.FONTS.some(function (f) { return f.value === '方正教材规范楷体'; }) &&
+      GZ.FONTS.some(function (f) { return f.value === '方正楷体简体' && f.local; }) &&
+      defDoc.text.fontFamily === '方正楷体简体';
+
+    df = GZ.newDoc('blank');
+    df.name = '本地字体测试';
+    df.content = '方正楷体简体测试';
+    Lf = GZ.Layout.build(df);
+    var previous = localStorage.getItem(GZ.STORAGE_KEY);
+    var rd = GZ.newDoc('action');
+    rd.name = '浏览器往返测试';
+    GZ.Store.save(rd);
+    var rl = GZ.Store.load();
+    out.localStorageRoundTrip = rl.name === '浏览器往返测试' && rl.grid.cols === 14;
+    if (previous === null) localStorage.removeItem(GZ.STORAGE_KEY);
+    else localStorage.setItem(GZ.STORAGE_KEY, previous);
+  } catch (e) {
+    errors.push(e.name + ': ' + e.message + '\n' + e.stack);
+  }
+  }
+  function finish() { document.getElementById('result').textContent = JSON.stringify(out); }
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('20px "方正楷体简体"', '楷').then(function () {
+      run();
+      out.localFontLoaded = document.fonts.check('20px "方正楷体简体"', '楷');
+      out.fontResource = performance.getEntriesByType('resource')
+        .some(function (r) { return r.name.indexOf('方正楷体简体.ttf') >= 0; });
+      var ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = '40px "方正楷体简体"';
+      var w1 = ctx.measureText('方正楷体简体测试').width;
+      ctx.font = '40px NoSuchFontXYZ';
+      var w2 = ctx.measureText('方正楷体简体测试').width;
+      out.fontWidths = [w1, w2];
+      function sig(fam) {
+        var c = document.createElement('canvas');
+        c.width = 320; c.height = 60;
+        var x = c.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0, 0, 320, 60);
+        x.fillStyle = '#000'; x.font = '40px ' + fam;
+        x.fillText('方正楷体简体测试', 0, 45);
+        return c.toDataURL();
+      }
+      out.fontApplied = sig('"方正楷体简体"') !== sig('NoSuchFontXYZ');
+      out.files['font.png'] = png(df, Lf, 200);
+      out.files['font.docx'] = b64(GZ.Export.buildDOCX(df, Lf));
+      finish();
+    }).catch(function (e) { errors.push('font: ' + e.message); run(); finish(); });
+  } else { run(); finish(); }
+})();
+</script>
+</body>
+</html>

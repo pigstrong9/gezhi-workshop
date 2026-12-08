@@ -14,11 +14,13 @@
     { value: 'SimHei', label: '黑体', docx: '黑体' },
     { value: 'KaiTi', label: '楷体', docx: '楷体' },
     { value: 'FangSong', label: '仿宋', docx: '仿宋' },
-    { value: 'Microsoft YaHei', label: '微软雅黑', docx: '微软雅黑' }
+    { value: 'Microsoft YaHei', label: '微软雅黑', docx: '微软雅黑' },
+    /* 随项目附带的本地字体：file:// 断网下也能在预览 / PNG / PDF 中正确显示 */
+    { value: '方正楷体简体', label: '方正楷体简体（内置）', docx: '方正楷体简体', local: true }
   ];
 
   GZ.STORAGE_KEY = 'gezhi-workshop/doc/v1';
-  GZ.VERSION = '1.0.0';
+  GZ.VERSION = '1.1.0';
 
   GZ.TEMPLATES = [
     { key: 'note', name: '留言条' },
@@ -32,28 +34,32 @@
       name: '未命名文档',
       template: 'blank',
       page: {
-        size: 'A4',
+        /* auto：纸张尺寸由网格内容与页边距实时推算，不固定为 A4 */
+        size: 'auto',
         orientation: 'portrait',
-        width: 210,
-        height: 297,
-        marginTop: 18,
-        marginRight: 18,
-        marginBottom: 18,
-        marginLeft: 18,
+        /* 自动纸张：14 列×10 + 上下左右各 10 + 2 mm 安全余量 = 162×176 */
+        width: 162,
+        height: 176,
+        marginTop: 10,
+        marginRight: 10,
+        marginBottom: 10,
+        marginLeft: 10,
         bg: '#ffffff'
       },
       grid: {
-        rows: 20,
-        cols: 15,
+        /* 默认 13 行（竖）× 14 列（横），行间距 2 mm */
+        rows: 13,
+        cols: 14,
         cellW: 10,
         cellH: 10,
         lineColor: '#9099a3',
         lineWidth: 0.25,
         lineStyle: 'solid',
-        mode: 'rect'
+        mode: 'rect',
+        rowGap: 2
       },
       text: {
-        fontFamily: 'SimSun',
+        fontFamily: '方正楷体简体',
         fontSize: 11,
         color: '#111111',
         bold: false,
@@ -74,7 +80,7 @@
       overrides: {},
       rowHeights: {},
       colWidths: {},
-      export: { dpi: 300, pdfDpi: 300, pngScope: 'all' }
+      export: { dpi: 300, pdfDpi: 300, pngScope: 'all', pdfMode: 'bitmap' }
     };
   }
 
@@ -87,31 +93,33 @@
     if (template === 'note') {
       doc.name = '留言条';
       doc.page = {
-        size: 'A4', orientation: 'portrait', width: 210, height: 297,
-        marginTop: 18, marginRight: 18, marginBottom: 18, marginLeft: 18,
+        size: 'auto', orientation: 'portrait', width: 162, height: 176,
+        marginTop: 10, marginRight: 10, marginBottom: 10, marginLeft: 10,
         bg: '#ffffff'
       };
-      doc.grid.rows = 20;
-      doc.grid.cols = 15;
+      doc.grid.rows = 13;
+      doc.grid.cols = 14;
       doc.grid.cellW = 10;
       doc.grid.cellH = 10;
       doc.content = '李老师：\n\n我来办公室还书，您不在。书放在您的办公桌上了。';
+      /* 13 列时日期占 8 格：起点列改为 5，且不再放在最后一行，
+       * 避免写完最后一格后 advance 产生空白页 */
       doc.placements = [
-        { page: 0, row: 16, col: 10, text: '小明' },
-        { page: 0, row: 17, col: 7, text: '11月30日下午' }
+        { page: 0, row: 11, col: 10, text: '小明' },
+        { page: 0, row: 12, col: 5, text: '11月30日下午' }
       ];
     } else if (template === 'action') {
       doc.name = '连续动作描写';
-      doc.grid.rows = 22;
-      doc.grid.cols = 16;
-      doc.grid.cellW = 9;
+      doc.grid.rows = 13;
+      doc.grid.cols = 14;
+      doc.grid.cellW = 10;
       doc.grid.cellH = 10;
       doc.content = '我放下书包，拿出课本，坐在椅子上朗读。\n\n老师拿起粉笔，转过身写下生字。\n\n我推开窗户，伸出双手接住飘落的雪花。';
     } else {
       doc.name = '空白矩形格';
-      doc.grid.rows = 24;
-      doc.grid.cols = 16;
-      doc.grid.cellW = 9;
+      doc.grid.rows = 13;
+      doc.grid.cols = 14;
+      doc.grid.cellW = 10;
       doc.grid.cellH = 10;
       doc.content = '';
     }
@@ -122,6 +130,8 @@
   GZ.normalizeDoc = function (raw) {
     var d = baseDoc();
     if (!raw || typeof raw !== 'object') return d;
+    var rawVersion = raw.version;
+    var currentVersion = d.version;
     ['version', 'name', 'template', 'content'].forEach(function (k) {
       if (typeof raw[k] === typeof d[k]) d[k] = raw[k];
     });
@@ -150,6 +160,23 @@
         });
       }
     });
+    /* 旧版本本地存档若仍是「14 行×13 列、行间距 0、边距 18、A4」，
+     * 升级时套用本版默认设置；用户自行改过的值保持不变。 */
+    if (rawVersion && rawVersion !== currentVersion) {
+      var og = raw.grid || {}, op = raw.page || {};
+      if (og.rows === 14 && og.cols === 13) { d.grid.rows = 13; d.grid.cols = 14; }
+      if (!(og.rowGap > 0)) d.grid.rowGap = 2;
+      ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].forEach(function (k) {
+        if (op[k] === 18) d.page[k] = 10;
+      });
+      if (op.size === 'A4') d.page.size = 'auto';
+    }
+    /* 已移除的字体统一映射到内置字体；旧版默认宋体也升级为新默认，
+     * 其他用户自选字体保持不变。 */
+    if (d.text.fontFamily === '方正教材规范楷体' ||
+        (rawVersion && rawVersion !== currentVersion && d.text.fontFamily === 'SimSun')) {
+      d.text.fontFamily = '方正楷体简体';
+    }
     d.grid.rows = Math.max(1, Math.min(100, Math.round(d.grid.rows)));
     d.grid.cols = Math.max(1, Math.min(100, Math.round(d.grid.cols)));
     d.grid.cellW = Math.max(2, d.grid.cellW);

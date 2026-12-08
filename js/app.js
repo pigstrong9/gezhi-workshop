@@ -59,6 +59,7 @@
     }
     mutator(state.doc);
     recompute();
+    syncAutoPageUI();
     renderPages();
     renderStats();
     save();
@@ -128,11 +129,32 @@
     $('usedCount').textContent = s.used + ' / ' + s.total;
     $('usageBar').style.width = (s.total ? (s.used / s.total * 100) : 0).toFixed(1) + '%';
     var warn = $('warnBox');
+    warn.innerHTML = '';
     if (s.overflow) {
       warn.hidden = false;
-      warn.textContent = '提示：网格区域超出页面可打印范围（' +
-        s.gridW.toFixed(1) + '×' + s.gridH.toFixed(1) + ' mm），请减小行数/列数或页边距。';
+      var lines = [];
+      if (s.overflowX) lines.push('横向超出纸张可打印区域 ' + s.overflowW.toFixed(1) + ' mm');
+      if (s.overflowY) lines.push('纵向超出纸张可打印区域 ' + s.overflowH.toFixed(1) + ' mm');
+      var msg = document.createElement('div');
+      msg.textContent = lines.join('；') + '。导出已阻断，不会静默裁切内容。';
+      warn.appendChild(msg);
+      var actions = document.createElement('div');
+      actions.className = 'warn-actions';
+      GZ.Layout.suggestFit(state.doc, state.layout).forEach(function (opt) {
+        var btn = document.createElement('button');
+        btn.className = 'btn small warn-btn';
+        btn.type = 'button';
+        btn.textContent = opt.label;
+        btn.title = opt.detail;
+        btn.addEventListener('click', function () {
+          replaceDoc(opt.apply(state.doc));
+          toast('已应用：' + opt.label);
+        });
+        actions.appendChild(btn);
+      });
+      warn.appendChild(actions);
     } else if (s.pages > 1 && state.doc.layout.mode === 'auto') {
+      warn.hidden = false;
       warn.hidden = false;
       warn.textContent = '正文已自动分页，共 ' + s.pages + ' 页。';
     } else {
@@ -160,14 +182,25 @@
     if (previous) sel.value = previous;
   }
 
+  /* 自动纸张：宽高只读展示，随网格 / 页边距实时更新 */
+  function syncAutoPageUI() {
+    var auto = state.doc.page.size === 'auto';
+    $('pageW').value = state.layout.geo.pageW;
+    $('pageH').value = state.layout.geo.pageH;
+    $('pageW').disabled = auto;
+    $('pageH').disabled = auto;
+    var tip = auto ? '自动模式：由网格尺寸与页边距推算，不可手动修改' : '';
+    $('pageW').title = tip;
+    $('pageH').title = tip;
+  }
+
   function syncControls() {
     var d = state.doc;
     $('docName').value = d.name;
     $('contentInput').value = d.content;
     $('pageSize').value = d.page.size;
     $('orientation').value = d.page.orientation;
-    $('pageW').value = d.page.width;
-    $('pageH').value = d.page.height;
+    syncAutoPageUI();
     $('marginT').value = d.page.marginTop;
     $('marginB').value = d.page.marginBottom;
     $('marginL').value = d.page.marginLeft;
@@ -177,6 +210,7 @@
     $('cols').value = d.grid.cols;
     $('cellW').value = d.grid.cellW;
     $('cellH').value = d.grid.cellH;
+    $('rowGap').value = d.grid.rowGap || 0;
     $('gridMode').value = d.grid.mode;
     $('lineColor').value = d.grid.lineColor;
     $('lineWidth').value = d.grid.lineWidth;
@@ -195,6 +229,7 @@
     $('blankLines').checked = !!d.layout.preserveBlankLines;
     $('centerGrid').checked = !!d.layout.centerGrid;
     $('pdfDpi').value = d.export.pdfDpi;
+    $('pdfMode').value = d.export.pdfMode || 'bitmap';
     $('pngDpi').value = d.export.dpi;
     $('pngScope').value = d.export.pngScope;
     var radio = document.querySelector('input[name=layoutMode][value=' + d.layout.mode + ']');
@@ -209,6 +244,7 @@
       var v = el.type === 'checkbox' ? el.checked
         : el.type === 'number' ? parseFloat(el.value) : el.value;
       if (typeof v === 'number' && isNaN(v)) return;
+      if (path === 'grid.rowGap') v = Math.max(0, Math.min(20, v));
       commit(function (d) { setPath(d, path, v); }, { coalesce: !isDiscrete });
     });
   }
@@ -226,29 +262,31 @@
         marginB: 'page.marginBottom', marginL: 'page.marginLeft', marginR: 'page.marginRight' };
       bind(id, map[id]);
     });
-    ['pageBg', 'rows', 'cols', 'lineColor', 'lineWidth', 'lineStyle',
+    ['pageBg', 'rows', 'cols', 'rowGap', 'lineColor', 'lineWidth', 'lineStyle',
       'fontFamily', 'fontSize', 'textColor', 'bold', 'align', 'valign', 'autoFit',
-      'spaceMode', 'paraSpacing', 'blankLines', 'centerGrid', 'pdfDpi', 'pngDpi', 'pngScope']
+      'spaceMode', 'paraSpacing', 'blankLines', 'centerGrid', 'pdfDpi', 'pdfMode', 'pngDpi', 'pngScope']
       .forEach(function (id) {
         var map = {
           pageBg: 'page.bg', rows: 'grid.rows', cols: 'grid.cols', cellW: 'grid.cellW',
-          cellH: 'grid.cellH', lineColor: 'grid.lineColor', lineWidth: 'grid.lineWidth',
+          cellH: 'grid.cellH', rowGap: 'grid.rowGap', lineColor: 'grid.lineColor', lineWidth: 'grid.lineWidth',
           lineStyle: 'grid.lineStyle', fontFamily: 'text.fontFamily', fontSize: 'text.fontSize',
           textColor: 'text.color', bold: 'text.bold', align: 'text.align', valign: 'text.valign',
           autoFit: 'text.autoFit', spaceMode: 'text.spaceMode', paraSpacing: 'layout.paragraphSpacing',
           blankLines: 'layout.preserveBlankLines', centerGrid: 'layout.centerGrid',
-          pdfDpi: 'export.pdfDpi', pngDpi: 'export.dpi', pngScope: 'export.pngScope'
+          pdfDpi: 'export.pdfDpi', pdfMode: 'export.pdfMode',
+          pngDpi: 'export.dpi', pngScope: 'export.pngScope'
         };
         bind(id, map[id]);
       });
 
     $('fontFamily').addEventListener('change', function () {
       if (this.value) $('customFont').value = '';
+      loadLocalFont(this.value, true);
     });
     $('customFont').addEventListener('input', function () {
       var v = this.value.trim();
       if (!v) {
-        commit(function (d) { d.text.fontFamily = $('fontFamily').value || 'SimSun'; }, { coalesce: true });
+        commit(function (d) { d.text.fontFamily = $('fontFamily').value || '方正楷体简体'; }, { coalesce: true });
         return;
       }
       commit(function (d) { d.text.fontFamily = v; }, { coalesce: true });
@@ -289,6 +327,7 @@
           d.page.height = d.page.orientation === 'landscape' ? p[0] : p[1];
         }
         d.page.size = size;
+        if (size === 'auto') GZ.Layout.applyAutoPage(d);
       });
       syncControls();
     });
@@ -297,7 +336,10 @@
       var v = this.value;
       commit(function (d) {
         if (d.page.orientation !== v) {
-          var w = d.page.width; d.page.width = d.page.height; d.page.height = w;
+          /* 自动纸张尺寸由网格决定，方向切换只改元数据，避免二次覆盖 */
+          if (d.page.size !== 'auto') {
+            var w = d.page.width; d.page.width = d.page.height; d.page.height = w;
+          }
         }
         d.page.orientation = v;
       });
@@ -352,31 +394,39 @@
     $('btnUndo').addEventListener('click', undo);
     $('btnRedo').addEventListener('click', redo);
 
-    $('btnPdf').addEventListener('click', async function () {
-      setStatus('正在生成 PDF…');
-      try {
-        await GZ.Export.exportPDF(state.doc, state.layout, parseFloat($('pdfDpi').value) || 300);
-        toast('PDF 已导出');
-      } catch (e) { toast('PDF 导出失败：' + e.message); }
-      setStatus('已自动保存');
+    $('btnPdf').addEventListener('click', function () {
+      guardExport(async function () {
+        setStatus('正在生成 PDF…');
+        try {
+          await GZ.Export.exportPDF(state.doc, state.layout, parseFloat($('pdfDpi').value) || 300, {
+            mode: $('pdfMode').value
+          });
+          toast('PDF 已导出');
+        } catch (e) { toast('PDF 导出失败：' + e.message); }
+        setStatus('已自动保存');
+      });
     });
     $('btnDocx').addEventListener('click', function () {
-      try {
-        GZ.Export.exportDOCX(state.doc, state.layout);
-        toast('Word（原生表格）已导出');
-      } catch (e) { toast('Word 导出失败：' + e.message); }
+      guardExport(function () {
+        try {
+          GZ.Export.exportDOCX(state.doc, state.layout);
+          toast('Word（原生表格）已导出');
+        } catch (e) { toast('Word 导出失败：' + e.message); }
+      });
     });
-    $('btnPng').addEventListener('click', async function () {
-      setStatus('正在生成 PNG…');
-      try {
-        await GZ.Export.exportPNG(state.doc, state.layout, {
-          dpi: parseFloat($('pngDpi').value) || 300,
-          scope: $('pngScope').value,
-          currentPage: state.currentPage
-        });
-        toast('PNG 已导出');
-      } catch (e) { toast('PNG 导出失败：' + e.message); }
-      setStatus('已自动保存');
+    $('btnPng').addEventListener('click', function () {
+      guardExport(async function () {
+        setStatus('正在生成 PNG…');
+        try {
+          await GZ.Export.exportPNG(state.doc, state.layout, {
+            dpi: parseFloat($('pngDpi').value) || 300,
+            scope: $('pngScope').value,
+            currentPage: state.currentPage
+          });
+          toast('PNG 已导出');
+        } catch (e) { toast('PNG 导出失败：' + e.message); }
+        setStatus('已自动保存');
+      });
     });
 
     $('modeText').addEventListener('click', function () { setUiMode('text'); });
@@ -519,6 +569,20 @@
     renderPages();
   }
 
+  /* 导出前统一阻断溢出。用户明确确认后才应用首选方案并继续，杜绝静默裁切。 */
+  function guardExport(action) {
+    var err = GZ.Export.checkOverflow(state.doc, state.layout);
+    if (!err) return action({});
+    var opts = err.suggestions || [];
+    var preferred = opts.filter(function (o) { return o.id === 'shrink'; })[0] || opts[0];
+    var details = opts.map(function (o) { return '· ' + o.label + '：' + o.detail; }).join('\n');
+    var msg = err.message + '\n\n可选方案：\n' + details +
+      '\n\n确定 = 自动应用「' + (preferred ? preferred.label : '无可用方案') + '」并导出；取消 = 中止导出。';
+    if (!preferred || !window.confirm(msg)) return;
+    replaceDoc(preferred.apply(state.doc));
+    return action({});
+  }
+
   /* ---------------- 预览交互 ---------------- */
   function initPreviewClicks() {
     $('pages').addEventListener('click', function (e) {
@@ -609,6 +673,15 @@
     });
   }
 
+  /* 本地字体通过 @font-face 加载；Canvas / SVG 需要在字体就绪后重绘，
+   * 否则首次渲染会临时回退到系统字体。 */
+  function loadLocalFont(family, redraw) {
+    if (!document.fonts || !document.fonts.load || !family) return;
+    document.fonts.load('16px "' + family + '"', '字').then(function () {
+      if (redraw && state.doc && state.doc.text.fontFamily === family) renderPages();
+    }).catch(function () {});
+  }
+
   /* ---------------- 启动 ---------------- */
   function boot() {
     state.doc = GZ.Store.load();
@@ -618,6 +691,7 @@
     syncControls();
     renderPages();
     renderStats();
+    GZ.FONTS.forEach(function (f) { if (f.local) loadLocalFont(f.value, true); });
     setStatus('已就绪 · 本地自动保存');
   }
 

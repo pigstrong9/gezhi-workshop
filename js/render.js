@@ -17,12 +17,28 @@
     return measureCtx.measureText(text).width / 100; // 每 1px 字号对应的宽度（mm 基准）
   }
 
+  function cellPad(box) { return Math.min(0.7, box.w * 0.08, box.h * 0.08); }
+
+  /** 预览与 Word 导出共用的字号计算，保证两种输出对自动缩小的判断一致。 */
+  function fitFontSize(text, box, t) {
+    var fs = pt2mm(t.fontSize);
+    if (t.autoFit) {
+      var pad = cellPad(box);
+      var ratio = measureWidth(text, t.fontFamily, t.bold);
+      if (ratio > 0) fs = Math.min(fs, (box.w - 2 * pad) / ratio);
+      fs = Math.min(fs, (box.h - 2 * pad) / 1.12);
+      fs = Math.max(fs, 1.2);
+    }
+    return fs;
+  }
+
   function cellBox(geo, pg, r, c) {
     var m = pg.owner[r][c];
     var r1 = m ? m.r1 : r, c1 = m ? m.c1 : c, r2 = m ? m.r2 : r, c2 = m ? m.c2 : c;
     var w = 0, h = 0;
     for (var i = c1; i <= c2; i++) w += geo.colW[i];
     for (var j = r1; j <= r2; j++) h += geo.rowH[j];
+    h += (geo.rowGap || 0) * (r2 - r1);
     return {
       x: geo.ox + geo.xPos[c1], y: geo.oy + geo.yPos[r1],
       w: w, h: h, r1: r1, c1: c1, r2: r2, c2: c2
@@ -50,7 +66,6 @@
       }
     }
 
-    var baseFs = pt2mm(t.fontSize);
     for (var rr = 0; rr < geo.rows; rr++) {
       for (var cc = 0; cc < geo.cols; cc++) {
         var text = pg.cells[rr][cc];
@@ -58,14 +73,8 @@
         var mm = pg.owner[rr][cc];
         if (mm && !mm.root) continue;
         var box = cellBox(geo, pg, rr, cc);
-        var pad = Math.min(0.7, box.w * 0.08, box.h * 0.08);
-        var fs = baseFs;
-        if (t.autoFit) {
-          var ratio = measureWidth(text, t.fontFamily, t.bold); // mm per font-size unit
-          if (ratio > 0) fs = Math.min(fs, (box.w - 2 * pad) / ratio);
-          fs = Math.min(fs, (box.h - 2 * pad) / 1.12);
-          fs = Math.max(fs, 1.2);
-        }
+        var pad = cellPad(box);
+        var fs = fitFontSize(text, box, t);
         var ax, anchor;
         if (t.align === 'left') { ax = box.x + pad; anchor = 'start'; }
         else if (t.align === 'right') { ax = box.x + box.w - pad; anchor = 'end'; }
@@ -113,7 +122,8 @@
     return s.join('');
   }
 
-  function drawPageToCanvas(layout, pageIndex, canvas, dpi) {
+  function drawPageToCanvas(layout, pageIndex, canvas, dpi, opts) {
+    opts = opts || {};
     var pg = layout.pages[pageIndex];
     var pxPerMm = dpi / 25.4;
     canvas.width = Math.round(pg.width * pxPerMm);
@@ -124,6 +134,7 @@
     ctx.save();
     ctx.scale(pxPerMm, pxPerMm);
     primitives(layout, pageIndex).forEach(function (p) {
+      if (opts.textOnly && p.t === 'rect') return;
       if (p.t === 'bg') {
         ctx.fillStyle = p.color;
         ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -153,6 +164,7 @@
     var c = 0, r = 0;
     while (c < geo.cols - 1 && x >= geo.xPos[c] + geo.colW[c]) c++;
     while (r < geo.rows - 1 && y >= geo.yPos[r] + geo.rowH[r]) r++;
+    if (y < geo.yPos[r] - 0.01 || y > geo.yPos[r] + geo.rowH[r] + 0.01) return null; // 行间空白不属于任何格子
     var m = pg.owner[r][c];
     if (m) return { page: pageIndex, r: m.r1, c: m.c1 };
     return { page: pageIndex, r: r, c: c };
@@ -164,6 +176,9 @@
     drawPageToCanvas: drawPageToCanvas,
     cellAtPoint: cellAtPoint,
     cellBox: cellBox,
+    cellPad: cellPad,
+    measureWidth: measureWidth,
+    fitFontSize: fitFontSize,
     pt2mm: pt2mm
   };
 })();
