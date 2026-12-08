@@ -1,5 +1,8 @@
 # WorkBuddy 项目记忆，仅本地使用
 .workbuddy/
 
+# 仅用于刷新 vendor/heroui 的本地开发依赖
+node_modules/
+
 # 验证产物（PDF / DOCX / PNG 及渲染图），按需本地生成
 tests/artifacts/

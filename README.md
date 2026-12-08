@@ -21,7 +21,8 @@
 ```
 gezhi-workshop/
 ├── index.html              入口页面
-├── css/style.css           界面样式
+├── css/style.css           界面样式（HeroUI token 集成层与业务布局）
+├── vendor/heroui/          @heroui/styles 3.2.8 预编译样式、版本说明与许可证
 ├── js/
 │   ├── constants.js        默认配置、内置模板、数据规范化
 │   ├── store.js            本地存储、JSON 项目导入导出
@@ -29,22 +30,40 @@ gezhi-workshop/
 │   ├── render.js           统一绘图指令 → SVG 预览 / Canvas 导出
 │   ├── zip.js              纯前端 ZIP 打包（用于生成 DOCX）
 │   ├── export.js           PDF / DOCX / PNG 导出
+│   ├── ui.js               轻量 UI 层（Tabs 状态、Modal、Tooltip）
 │   └── app.js              界面交互、撤销重做、双模式编辑
 ├── fonts/
 │   └── 方正楷体简体.ttf    随项目附带的默认中文字体
 ├── tests/
-│   ├── selftest.html       浏览器自检页（133 项断言）
+│   ├── selftest.html       浏览器自检页（133 项浏览器断言）
 │   ├── selftest.js         基础自检断言
 │   ├── v2-selftest.js      V2/V3/V4/V7 自检断言
 │   ├── node-selftest.js    Node 命令行自检入口
 │   ├── browser-harness.html 断网浏览器真实导出载体
 │   ├── ui-defaults.html    主界面启动默认值与离开提示验证
+│   ├── ui-theme.html       主界面 UI 控件冒烟测试（26 项）
 │   └── *.py                导出产物结构 / 渲染验证脚本
+├── package.json            仅用于刷新 vendor 样式的开发依赖与脚本
+├── scripts/vendor-heroui.mjs  从 node_modules 复制 @heroui/styles 预编译 CSS
 ├── V2-OPTIMIZATION-REPORT.md
 └── README.md
 ```
 
-所有依赖均已本地化，代码中没有任何 CDN、在线字体或运行时网络请求。XML namespace 中出现的 `http://...` 只是 OOXML / SVG 的标准标识符，不会产生网络访问。
+所有运行依赖均已本地化，代码中没有 CDN、在线字体或运行时网络请求；唯一的外部地址是用户主动点击顶部「GitHub」按钮后打开的项目主页。XML namespace 中出现的 `http://...` 只是 OOXML / SVG 的标准标识符，不会产生网络访问。
+
+### 界面样式与 HeroUI v3（离线）
+
+- 控件视觉采用 HeroUI v3 设计语言：中性灰色系、蓝色主色、统一 8px 圆角、hover / focus / active / disabled 状态、轻量过渡动画。
+- 直接使用官方 `@heroui/styles@3.2.8` 的预编译产物 `dist/heroui.min.css`，本地化在 `vendor/heroui/heroui.min.css`。它是纯 CSS，不自带 React、Tailwind 运行时或在线字体；`file://` 断网打开即可生效。
+- `css/style.css` 负责覆盖 HeroUI 主题 token（颜色、边框、圆角、字段高度）并保留项目原有三栏布局与紧凑桌面密度。按钮、输入框、下拉框、复选框、单选框、开关、Tabs、Modal、Tooltip、工具栏、面板和卡片均使用同一套 token。
+- 纸张预览区是内联 SVG，不套用任何 HeroUI 组件类；PDF / DOCX / PNG 导出只消费 `layout` 数据与 Canvas 绘图指令，不依赖界面 CSS。界面升级不会改变导出结果。
+- HeroUI 采用 Apache-2.0 许可证，许可证全文随样式一起放在 `vendor/heroui/LICENSE`。
+- 升级 HeroUI 样式（仅维护者需要联网一次）：
+  ```bash
+  npm install
+  npm run vendor:heroui
+  ```
+  脚本会把 `node_modules/@heroui/styles/dist/heroui.min.css` 复制到 `vendor/heroui/`。运行应用本身不需要安装依赖、不需要构建，双击 `index.html` 即可。
 
 ---
 
@@ -60,6 +79,7 @@ gezhi-workshop/
 | 保存项目 | 导出 `.gezhi.json` 备份 |
 | 撤销 / 重做 | 按钮或 `Ctrl+Z` / `Ctrl+Y`；`Ctrl+S` 等同于保存项目 |
 | 导出 PDF / Word / PNG | 见第四节 |
+| GitHub | 点击顶部 GitHub 图标，在新标签页打开项目主页 `https://github.com/pigstrong9/gezhi-workshop` |
 
 刷新或关闭页面时，若当前文档相对最近一次「保存项目 / 导入项目」有修改，浏览器会弹出原生「离开此网站？」确认框。浏览器本地自动保存不会清除该提示，只有明确导出 JSON 项目或重新导入项目才算已提交。
 
@@ -148,7 +168,7 @@ cd gezhi-workshop
 node tests/node-selftest.js
 ```
 
-**结果：135 / 135 全部通过（原 44 项 + V2/V3/V4/V7 新增 91 项）。** 覆盖：
+**结果：136 / 136 全部通过（原 44 项 + V2/V3/V4/V7 新增 92 项）。** 覆盖：
 
 - 留言条（默认 13 行 × 14 列、标题、正文逐格、中文标点、自动换行、右下角署名与日期、无田字格辅助线）
 - 连续动作描写（三段正文、空行保留、逐字入格）
@@ -163,8 +183,19 @@ node tests/node-selftest.js
 - V4：默认 13 行 × 14 列 / 10×10 mm / 行间距 2 mm / 四边边距 10 mm；旧版本地存档自动套用新默认；移除方正教材规范楷体，默认并内置方正楷体简体，写入 OOXML 与字体表
 - V7：家庭 / 肤色 / ZWJ Emoji、国旗、组合字符、中文标点在自动排版 / 指定位置 / 字数统计中一致；行间距 0 / 2 / 5 mm 在布局、SVG、Canvas、PDF、DOCX 中一致；行间只保留外框左右竖线且可关闭；跨行合并跨越行间距；外框在 SVG / PNG / PDF / DOCX 中一致
 
+### UI 控件冒烟
+
+打开 `tests/ui-theme.html`，页面会输出 JSON 断言结果；也可用无头 Chrome / Edge 打开后读取 `#result`。当前 **26 / 26 通过**，覆盖：
+
+- HeroUI 本地样式与项目样式加载成功，页面没有在线样式 / 脚本 / 图片
+- 主按钮白字、次要按钮中性色、输入框 1px 边框、统一 8px 圆角
+- 开关、复选框、单选框的点击状态与选中外观
+- Tabs 切换、Modal 打开 / 居中 / 关闭、Tooltip 显示与 `aria-describedby`
+- 默认纸张 SVG 与 182 个格子仍正常渲染
+
 ### 实测记录
 
+- UI 控件升级后，Chrome 与 Edge 以 `file://` 断网打开主界面：`tests/ui-theme.html` 26 / 26 通过；断网导出载体中 17 个 PDF / PNG 产物与改造前字节一致，10 个 DOCX 解压后全部 XML 条目内容一致（仅 ZIP 时间戳不同），脚本错误 0。
 - 主界面在 Chrome 中打开正常，通过 `tests/ui-defaults.html` 实测：纸张「自动（跟随网格）」、162×176 mm（置灰）、四边 10 mm、13 行 × 14 列、格 10×10 mm、行间距 2 mm、线色 `#9099a3`、线宽 0.25 mm、实线，字体默认选中「方正楷体简体」且下拉已无「方正教材规范楷体」，脚本错误 0。离开提示：刚打开 `false`、修改后 `true`、标记已保存后 `false`。
 - 预览模式点击单元格输入「测」后，已用格子由 37 变为 38；撤销后恢复 37。
 - 居中修复复测：重新导出 300 dpi PNG，用像素测量首格文字相对单元格中心的偏移，水平 `dx=0.0 px`、垂直 `dy=-0.5 px`（修复前 `dx=+23 px`）。
@@ -199,6 +230,7 @@ node tests/node-selftest.js
 ## 六、技术实现要点
 
 - 不使用 ES Module，全部为 classic script，避免 `file://` 下的 CORS 限制。
+- 界面样式采用本地化的 HeroUI v3 预编译 CSS + CSS 变量覆盖；`js/ui.js` 只负责 Tabs 状态、Modal 与 Tooltip，不参与排版、渲染和导出。
 - 排版引擎完全自实现（不依赖浏览器默认换行），以「格」为最小单位推进，支持段落、空行、分页和手动占位。
 - SVG 预览与 Canvas 导出共用 `Render.primitives()` 产生的绘图指令，坐标统一为毫米。
 - DOCX 生成器未引入第三方库，直接输出符合 schema 顺序的 OOXML，`store` 模式 ZIP 打包；Microsoft Word 2007 已实际打开验证，WPS 依据 OOXML 结构兼容但未做 GUI 实测。

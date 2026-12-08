@@ -23,7 +23,7 @@
 ### 新增
 | 文件 | 用途 |
 |---|---|
-| `tests/v2-selftest.js` | 91 项 V2/V3/V4/V7 Node 断言（含 grapheme 一致性、行间距 0/2/5、行间竖线、外框、自动纸张、内置字体与默认迁移） |
+| `tests/v2-selftest.js` | 92 项 V2/V3/V4/V7 Node 断言（含 grapheme 一致性、行间距 0/2/5、行间竖线、外框、GitHub 图标、自动纸张、内置字体与默认迁移） |
 | `tests/check-browser-v3.py` | 汇总断网浏览器自检、导出载体、字体加载与主应用 DOM 状态 |
 | `tests/browser-harness.html` | 浏览器内真实生成 PDF / DOCX / PNG 的验证载体，含本地字体像素签名 |
 | `tests/ui-defaults.html` | 在真实主应用中读取打开后的默认设置 |
@@ -106,6 +106,7 @@ Word 仍为原生可编辑 `w:tbl`，未改为图片。
 - **行间距全格式核对**：0 / 2 / 5 mm 三种值在 `geometry()`、`cellBox()`、`primitives()`、SVG、Canvas、PDF 矢量路径、DOCX 间隔行中坐标一致；自动纸张与溢出计算均包含行间距。
 - **新增网格外框**：`grid.framePadding`（默认 3 mm）在整张网格外画一圈边框，SVG / PNG / PDF 用独立 `frame` 绘图指令，DOCX 用 `w:pgBorders` 页面边框；对应照片样式的「逐行独立 + 行间留白 + 外框」效果。
 - **行间只保留外框竖线**：`grid.gapVertical`（默认 `true`）在行间空白带只延续最左 / 最右外框边界，格子内部竖线不穿过；关闭后行间不画竖线。SVG / Canvas 用 `vline` 指令，PDF 用 `m/l S` 路径，DOCX 在间隔行只给首 / 末单元格绘制左右边框。
+- **顶部 GitHub 入口**：工具栏新增内联 SVG GitHub 图标按钮，`target="_blank"` + `rel="noopener noreferrer"` 打开项目主页；不引入外部图标库或额外网络请求。
 - 未做大规模重构；所有行为仍由同一份 `layout` 派生。
 
 ---
@@ -115,13 +116,13 @@ Word 仍为原生可编辑 `w:tbl`，未改为图片。
 ```text
 node tests/node-selftest.js
 通过 44 / 44        （原有验收场景）
-V2 通过 91 / 91     （V2 + V3 + V4/V5/V7 新增场景）
-合计 135 / 135，失败 0
+V2 通过 92 / 92     （V2 + V3 + V4/V5/V7 新增场景）
+合计 136 / 136，失败 0
 ```
 
 新增覆盖：横向超出、纵向超出、自动缩小、行列建议、导出阻断、Word 单元格内边距、Word 合并结构、Word 多页、Word 自定义字体与自动字号、矢量 PDF 指令、多页/自定义尺寸 PDF、ZWJ emoji、组合字符、国旗 emoji、中文标点、行间距与跨行合并、默认 13×14 与自动纸张、纸张随网格变化、方正字体 OOXML、默认设置与旧存档迁移、内置方正楷体简体、离线静态检查。
 
-浏览器内 `tests/selftest.html` 同样全绿：原 44 / 44，V2 89 / 89（两项依赖 `fs` 的静态扫描只在 Node 运行）。浏览器载体额外断言（Chrome 158.0.8127.108 与 Edge 158.0.4370.61，断网 `file://`）：无脚本错误、`Intl.Segmenter` 可用、溢出被阻断且修复后不溢出、localStorage 往返成功、两种浏览器均生成 **27 个导出文件**；`localFontLoaded=true`、`fontApplied=true`（字体与回退字体像素签名不同）。`tests/ui-defaults.html` 实测主应用启动后的全部默认字段（含行间距 2 mm、外框留白 3 mm）、默认字体与未提交离开提示三态。
+浏览器内 `tests/selftest.html` 同样全绿：原 44 / 44，V2 89 / 89（三项依赖 `fs` 的静态扫描只在 Node 运行）。浏览器载体额外断言（Chrome 158.0.8127.108 与 Edge 158.0.4370.61，断网 `file://`）：无脚本错误、`Intl.Segmenter` 可用、溢出被阻断且修复后不溢出、localStorage 往返成功、两种浏览器均生成 **27 个导出文件**；`localFontLoaded=true`、`fontApplied=true`（字体与回退字体像素签名不同）。`tests/ui-defaults.html` 实测主应用启动后的全部默认字段（含行间距 2 mm、外框留白 3 mm）、默认字体与未提交离开提示三态。
 
 ---
 

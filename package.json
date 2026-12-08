@@ -1,0 +1,13 @@
+{
+  "name": "gezhi-workshop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "格纸工坊 · 离线网格文档编辑器",
+  "scripts": {
+    "vendor:heroui": "node scripts/vendor-heroui.mjs",
+    "test": "node tests/node-selftest.js"
+  },
+  "devDependencies": {
+    "@heroui/styles": "3.2.8"
+  }
+}

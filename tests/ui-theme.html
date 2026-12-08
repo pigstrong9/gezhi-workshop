@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>格纸工坊 · UI 主题验证</title></head>
+<body>
+<pre id="result">PENDING</pre>
+<iframe id="app" src="../index.html" style="width:1440px;height:900px"></iframe>
+<script>
+(function () {
+  var f = document.getElementById('app');
+  var checks = [];
+  function check(name, pass, detail) {
+    checks.push({ name: name, pass: !!pass, detail: detail });
+  }
+  f.addEventListener('load', function () {
+    setTimeout(function () {
+      var d = f.contentDocument;
+      var w = f.contentWindow;
+      var q = function (sel) { return d.querySelector(sel); };
+      var cs = function (sel, prop) { return getComputedStyle(q(sel))[prop]; };
+
+      var sheets = Array.prototype.map.call(d.styleSheets, function (s) {
+        return s.href ? s.href.split('/').slice(-2).join('/') : '(inline)';
+      });
+      check('HeroUI 样式已本地加载', sheets.indexOf('heroui/heroui.min.css') >= 0, sheets);
+      check('项目样式已加载', sheets.indexOf('css/style.css') >= 0);
+
+      var external = Array.prototype.map.call(
+        d.querySelectorAll('link[href], script[src], img[src]'),
+        function (el) { return el.getAttribute('href') || el.getAttribute('src'); }
+      ).filter(function (u) { return /^https?:/i.test(u); });
+      check('无在线样式/脚本/图片', external.length === 0, external);
+
+      check('默认纸张 SVG 正常', d.querySelectorAll('.paper svg').length === 1);
+      check('默认网格单元格数量正确', d.querySelectorAll('.paper svg rect[data-r]').length === 182);
+      check('主按钮文字为白色', cs('#btnPdf', 'color') === 'rgb(255, 255, 255)', cs('#btnPdf', 'color'));
+      check('次要按钮文字为中性色', cs('#btnNew', 'color') === 'rgb(31, 37, 44)', cs('#btnNew', 'color'));
+      check('输入框有 1px 边框', cs('#rows', 'borderTopWidth') === '1px', cs('#rows', 'borderTopWidth'));
+      check('按钮圆角统一', cs('#btnPdf', 'borderRadius') === '8px', cs('#btnPdf', 'borderRadius'));
+
+      var gap = d.getElementById('gapVertical');
+      check('默认开关为选中', gap.checked);
+      check('开关 :has 选中态生效', q('.switch').matches(':has(input:checked)'));
+
+      var style = d.createElement('style');
+      style.textContent = '*{transition:none!important;animation:none!important}';
+      d.head.appendChild(style);
+
+      var bold = d.getElementById('bold');
+      bold.click();
+      var boldSwitch = bold.closest('.switch');
+      check('开关点击后状态同步', bold.checked && boldSwitch.matches(':has(input:checked)'));
+      check('开关选中轨道为主色', getComputedStyle(boldSwitch.querySelector('.switch__control')).backgroundColor === 'rgb(47, 111, 176)');
+
+      d.getElementById('selectTool').click();
+      check('复选框可勾选', d.getElementById('selectTool').checked);
+      check('复选框选中态生效', q('.select-tool').matches(':has(input:checked)'));
+      check('复选框为小圆角方形', cs('.checkbox__control', 'borderRadius') === '4px', cs('.checkbox__control', 'borderRadius'));
+
+      d.querySelector('input[name=layoutMode][value=free]').click();
+      check('单选可切换', d.querySelector('input[name=layoutMode][value=free]').checked);
+      check('单选为圆形', cs('.radio__control', 'borderRadius') === '50%', cs('.radio__control', 'borderRadius'));
+
+      d.getElementById('modePreview').click();
+      check('Tabs 点击后选中预览模式', d.getElementById('modePreview').getAttribute('data-selected') === 'true' &&
+        d.getElementById('modeText').getAttribute('data-selected') === 'false');
+
+      d.getElementById('listPlacements').click();
+      var modal = d.getElementById('gzModal');
+      check('Modal 可打开', modal.open);
+      check('Modal 标题正确', d.getElementById('gzModalTitle').textContent === '已放置的文字');
+      var mr = modal.getBoundingClientRect();
+      var centered = Math.abs((mr.left + mr.width / 2) - d.documentElement.clientWidth / 2) < 2;
+      check('Modal 水平居中', centered, { left: mr.left, width: mr.width });
+      d.querySelector('#gzModal .modal__footer .button').click();
+      check('Modal 可关闭', !modal.open);
+
+      var undo = d.getElementById('btnUndo');
+      undo.focus();
+      var tip = d.getElementById('gzTooltip');
+      check('Tooltip 可显示', !tip.hidden && tip.textContent.indexOf('撤销') >= 0, tip.textContent);
+      check('Tooltip aria-describedby 正确', undo.getAttribute('aria-describedby') === 'gzTooltip');
+      undo.blur();
+      check('Tooltip 可隐藏', tip.hidden);
+
+      var pass = checks.filter(function (c) { return c.pass; }).length;
+      document.getElementById('result').textContent = JSON.stringify({
+        pass: pass, total: checks.length, ok: pass === checks.length,
+        checks: checks
+      }, null, 2);
+    }, 500);
+  });
+})();
+</script>
+</body>
+</html>

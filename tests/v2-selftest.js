@@ -461,9 +461,15 @@
       var root = path.join(__dirname, '..');
       var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
       var srcs = (html.match(/(?:src|href)="([^"]+)"/g) || []);
-      check('页面只引用本地资源', srcs.every(function (s) {
-        return !/https?:\/\//i.test(s);
-      }), srcs.join(' '));
+      var external = srcs.filter(function (s) { return /https?:\/\//i.test(s); });
+      check('页面只引用本地资源与显式 GitHub 链接',
+        external.length === 1 &&
+        external[0] === 'href="https://github.com/pigstrong9/gezhi-workshop"' &&
+        /<a id="btnGithub"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/.test(html),
+        external.join(' '));
+      check('GitHub 按钮使用内联 SVG 图标',
+        /<a id="btnGithub"[\s\S]*?<svg viewBox="0 0 16 16"[\s\S]*?<\/svg>[\s\S]*?<\/a>/.test(html) &&
+        !/<a id="btnGithub"[\s\S]*?<img/.test(html));
       var jsFiles = ['constants', 'store', 'layout', 'render', 'zip', 'export', 'app'];
       var netCalls = [];
       jsFiles.forEach(function (n) {

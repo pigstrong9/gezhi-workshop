@@ -1,0 +1,5 @@
+@heroui/styles 3.2.8
+Source: https://www.npmjs.com/package/@heroui/styles
+File: dist/heroui.min.css (prebuilt, Apache-2.0)
+Bundled: Tailwind CSS v4.3.5 utilities/preflight (MIT; banner retained in the CSS file)
+Vendored for offline file:// use; no runtime network requests.

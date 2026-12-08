@@ -22,6 +22,16 @@
       font: v('fontFamily'),
       fontOptions: Array.prototype.map.call(d.getElementById('fontFamily').options, function (o) { return o.value; }),
       svgCount: d.querySelectorAll('svg').length,
+      github: (function () {
+        var a = d.getElementById('btnGithub');
+        var svg = a.querySelector('svg');
+        return a ? {
+          href: a.href, target: a.target, rel: a.rel,
+          ariaLabel: a.getAttribute('aria-label'),
+          icon: !!svg && svg.getAttribute('viewBox') === '0 0 16 16' &&
+            svg.querySelectorAll('path').length === 1
+        } : null;
+      })(),
       errors: window.__errors || []
     };
     var win = f.contentWindow, app = win.GZ.app;

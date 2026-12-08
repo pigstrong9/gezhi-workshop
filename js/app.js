@@ -156,10 +156,10 @@
       actions.className = 'warn-actions';
       GZ.Layout.suggestFit(state.doc, state.layout).forEach(function (opt) {
         var btn = document.createElement('button');
-        btn.className = 'btn small warn-btn';
+        btn.className = 'button button--danger-soft button--sm warn-btn';
         btn.type = 'button';
         btn.textContent = opt.label;
-        btn.title = opt.detail;
+        btn.setAttribute('data-tooltip', opt.detail);
         btn.addEventListener('click', function () {
           replaceDoc(opt.apply(state.doc));
           toast('已应用：' + opt.label);
@@ -528,10 +528,26 @@
       toast('文字已放置到第 ' + (page + 1) + ' 页 ' + (row + 1) + ' 行 ' + (col + 1) + ' 列');
     });
     $('listPlacements').addEventListener('click', function () {
-      var list = state.doc.placements.map(function (p, i) {
-        return (i + 1) + '. 第' + (p.page + 1) + '页 ' + (p.row + 1) + '行' + (p.col + 1) + '列「' + p.text + '」';
+      var box = document.createElement('div');
+      if (state.doc.placements.length) {
+        var list = document.createElement('ul');
+        list.className = 'gz-modal-list';
+        state.doc.placements.forEach(function (p, i) {
+          var li = document.createElement('li');
+          li.textContent = (i + 1) + '. 第' + (p.page + 1) + '页 ' + (p.row + 1) + '行' + (p.col + 1) + '列「' + p.text + '」';
+          list.appendChild(li);
+        });
+        box.appendChild(list);
+      } else {
+        var empty = document.createElement('p');
+        empty.textContent = '暂无放置的文字。';
+        box.appendChild(empty);
+      }
+      GZ.UI.openModal({
+        title: '已放置的文字',
+        body: box,
+        actions: [{ label: '关闭', value: null, variant: 'secondary' }]
       });
-      toast(list.length ? list.join(' | ') : '暂无放置的文字');
     });
     $('clearPlacements').addEventListener('click', function () {
       commit(function (d) { d.placements = []; });
@@ -580,20 +596,47 @@
     state.uiMode = mode;
     $('modeText').classList.toggle('active', mode === 'text');
     $('modePreview').classList.toggle('active', mode === 'preview');
+    $('modeText').setAttribute('aria-selected', mode === 'text' ? 'true' : 'false');
+    $('modePreview').setAttribute('aria-selected', mode === 'preview' ? 'true' : 'false');
+    if (GZ.UI) GZ.UI.syncTabs();
     if (mode === 'text') { state.selectTool = false; $('selectTool').checked = false; state.selection = null; }
     renderPages();
   }
 
   /* 导出前统一阻断溢出。用户明确确认后才应用首选方案并继续，杜绝静默裁切。 */
-  function guardExport(action) {
+  async function guardExport(action) {
     var err = GZ.Export.checkOverflow(state.doc, state.layout);
     if (!err) return action({});
     var opts = err.suggestions || [];
     var preferred = opts.filter(function (o) { return o.id === 'shrink'; })[0] || opts[0];
-    var details = opts.map(function (o) { return '· ' + o.label + '：' + o.detail; }).join('\n');
-    var msg = err.message + '\n\n可选方案：\n' + details +
-      '\n\n确定 = 自动应用「' + (preferred ? preferred.label : '无可用方案') + '」并导出；取消 = 中止导出。';
-    if (!preferred || !window.confirm(msg)) return;
+    if (!preferred) {
+      toast('内容超出纸张，且没有可用修复方案');
+      return;
+    }
+
+    var box = document.createElement('div');
+    var msg = document.createElement('p');
+    msg.textContent = err.message;
+    box.appendChild(msg);
+    var list = document.createElement('ul');
+    list.className = 'gz-modal-list';
+    opts.forEach(function (o) {
+      var li = document.createElement('li');
+      li.textContent = o.label + '：' + o.detail;
+      list.appendChild(li);
+    });
+    box.appendChild(list);
+    var note = document.createElement('p');
+    note.textContent = '确认后将应用「' + preferred.label + '」并继续导出。';
+    box.appendChild(note);
+
+    var ok = await GZ.UI.confirm({
+      title: '导出前需要调整',
+      body: box,
+      confirmLabel: '应用并导出',
+      cancelLabel: '取消'
+    });
+    if (!ok) return;
     replaceDoc(preferred.apply(state.doc));
     return action({});
   }
@@ -707,6 +750,7 @@
     syncControls();
     renderPages();
     renderStats();
+    if (GZ.UI) GZ.UI.syncTabs();
     GZ.FONTS.forEach(function (f) { if (f.local) loadLocalFont(f.value, true); });
     setStatus('已就绪 · 本地自动保存');
   }

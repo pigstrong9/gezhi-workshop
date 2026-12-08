@@ -45,6 +45,7 @@ if m:
     print("UI defaults font=", j.get("font"), "oldFontRemoved=",
           "方正教材规范楷体" not in (j.get("fontOptions") or []),
           "errors=", j.get("errors"))
+    print("UI github=", j.get("github"))
     print("UI leave prompt: load=", j.get("leavePromptOnLoad"),
           "afterEdit=", j.get("leavePromptAfterEdit"),
           "afterSave=", j.get("leavePromptAfterSave"))

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>格纸工坊 · 离线网格文档编辑器</title>
+  <link rel="stylesheet" href="vendor/heroui/heroui.min.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -12,18 +13,26 @@
   <div class="brand"><span class="brand-mark">格</span><span class="brand-name">格纸工坊</span></div>
   <input id="docName" class="doc-name" type="text" title="项目名称" aria-label="项目名称">
 
-  <div class="toolbar">
-    <button id="btnNew" class="btn" title="从模板新建文档">新建</button>
-    <select id="templateSelect" class="sel" title="选择模板"></select>
-    <button id="btnOpen" class="btn" title="导入 JSON 项目">打开项目</button>
-    <button id="btnSave" class="btn" title="导出 JSON 项目">保存项目</button>
-    <span class="divider"></span>
-    <button id="btnUndo" class="btn icon" title="撤销 Ctrl+Z">↶</button>
-    <button id="btnRedo" class="btn icon" title="重做 Ctrl+Y">↷</button>
-    <span class="divider"></span>
-    <button id="btnPdf" class="btn primary">导出 PDF</button>
-    <button id="btnDocx" class="btn">导出 Word</button>
-    <button id="btnPng" class="btn">导出 PNG</button>
+  <div class="topbar-actions" role="toolbar" aria-label="文档操作">
+    <button id="btnNew" class="button button--secondary button--sm" title="从模板新建文档">新建</button>
+    <select id="templateSelect" class="sel input" title="选择模板"></select>
+    <button id="btnOpen" class="button button--secondary button--sm" title="导入 JSON 项目">打开项目</button>
+    <button id="btnSave" class="button button--secondary button--sm" title="导出 JSON 项目">保存项目</button>
+    <span class="divider" aria-hidden="true"></span>
+    <button id="btnUndo" class="button button--ghost button--icon-only button--sm" aria-label="撤销" data-tooltip="撤销 Ctrl+Z">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 4 8l3.5 3.5M4 8h7.2a4.8 4.8 0 0 1 0 9.6H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="btnRedo" class="button button--ghost button--icon-only button--sm" aria-label="重做" data-tooltip="重做 Ctrl+Y">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 16 8l-3.5 3.5M16 8H8.8a4.8 4.8 0 0 0 0 9.6H11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <span class="divider" aria-hidden="true"></span>
+    <button id="btnPdf" class="button button--primary button--sm">导出 PDF</button>
+    <button id="btnDocx" class="button button--secondary button--sm">导出 Word</button>
+    <button id="btnPng" class="button button--secondary button--sm">导出 PNG</button>
+    <span class="divider" aria-hidden="true"></span>
+    <a id="btnGithub" class="button button--ghost button--icon-only button--sm" href="https://github.com/pigstrong9/gezhi-workshop" target="_blank" rel="noopener noreferrer" aria-label="打开 GitHub 项目主页" data-tooltip="打开 GitHub 项目主页">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A7.995 7.995 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
   </div>
   <div class="status" id="saveStatus">已就绪</div>
   <input type="file" id="fileInput" accept=".json,application/json" hidden>
@@ -38,25 +47,25 @@
       <details open>
         <summary>页面设置</summary>
         <div class="group">
-          <label>纸张尺寸<select id="pageSize" class="sel">
+          <label>纸张尺寸<select id="pageSize" class="sel input">
             <option value="auto">自动（跟随网格）</option>
             <option value="A4">A4</option><option value="A5">A5</option>
             <option value="B5">B5</option><option value="custom">自定义</option>
           </select></label>
-          <label>页面方向<select id="orientation" class="sel">
+          <label>页面方向<select id="orientation" class="sel input">
             <option value="portrait">纵向</option><option value="landscape">横向</option>
           </select></label>
           <div class="row">
-            <label>宽(mm)<input id="pageW" class="num" type="number" min="50" max="600" step="1"></label>
-            <label>高(mm)<input id="pageH" class="num" type="number" min="50" max="600" step="1"></label>
+            <label>宽(mm)<input id="pageW" class="num input" type="number" min="50" max="600" step="1"></label>
+            <label>高(mm)<input id="pageH" class="num input" type="number" min="50" max="600" step="1"></label>
           </div>
           <div class="row">
-            <label>上<input id="marginT" class="num" type="number" min="0" max="100" step="1"></label>
-            <label>下<input id="marginB" class="num" type="number" min="0" max="100" step="1"></label>
+            <label>上<input id="marginT" class="num input" type="number" min="0" max="100" step="1"></label>
+            <label>下<input id="marginB" class="num input" type="number" min="0" max="100" step="1"></label>
           </div>
           <div class="row">
-            <label>左<input id="marginL" class="num" type="number" min="0" max="100" step="1"></label>
-            <label>右<input id="marginR" class="num" type="number" min="0" max="100" step="1"></label>
+            <label>左<input id="marginL" class="num input" type="number" min="0" max="100" step="1"></label>
+            <label>右<input id="marginR" class="num input" type="number" min="0" max="100" step="1"></label>
           </div>
           <label>页面背景<input id="pageBg" class="color" type="color"></label>
         </div>
@@ -66,25 +75,31 @@
         <summary>网格设置</summary>
         <div class="group">
           <div class="row">
-            <label>行数<input id="rows" class="num" type="number" min="1" max="100" step="1"></label>
-            <label>列数<input id="cols" class="num" type="number" min="1" max="100" step="1"></label>
+            <label>行数<input id="rows" class="num input" type="number" min="1" max="100" step="1"></label>
+            <label>列数<input id="cols" class="num input" type="number" min="1" max="100" step="1"></label>
           </div>
           <div class="row">
-            <label>格宽(mm)<input id="cellW" class="num" type="number" min="2" max="50" step="0.5"></label>
-            <label>格高(mm)<input id="cellH" class="num" type="number" min="2" max="50" step="0.5"></label>
+            <label>格宽(mm)<input id="cellW" class="num input" type="number" min="2" max="50" step="0.5"></label>
+            <label>格高(mm)<input id="cellH" class="num input" type="number" min="2" max="50" step="0.5"></label>
           </div>
-          <label>行间距(mm)<input id="rowGap" class="num" type="number" min="0" max="20" step="0.5" title="每行格子下方留白；0 表示行与行紧挨"></label>
-          <label>外框留白(mm)<input id="framePadding" class="num" type="number" min="0" max="20" step="0.5" title="网格外侧再画一圈边框；0 表示不绘制"></label>
-          <label class="check"><input id="gapVertical" type="checkbox"> 行间只保留外框竖线</label>
-          <label>网格类型<select id="gridMode" class="sel">
+          <label>行间距(mm)<input id="rowGap" class="num input" type="number" min="0" max="20" step="0.5" title="每行格子下方留白；0 表示行与行紧挨"></label>
+          <label>外框留白(mm)<input id="framePadding" class="num input" type="number" min="0" max="20" step="0.5" title="网格外侧再画一圈边框；0 表示不绘制"></label>
+          <label class="switch switch--sm">
+            <input id="gapVertical" type="checkbox">
+            <span class="switch__content">
+              <span class="switch__control"><span class="switch__thumb"></span></span>
+              <span data-slot="label">行间只保留外框竖线</span>
+            </span>
+          </label>
+          <label>网格类型<select id="gridMode" class="sel input">
             <option value="rect">普通矩形格（无辅助线）</option>
             <option value="square">正方形格（宽高相等）</option>
           </select></label>
           <div class="row">
             <label>线色<input id="lineColor" class="color" type="color"></label>
-            <label>粗细(mm)<input id="lineWidth" class="num" type="number" min="0.05" max="2" step="0.05"></label>
+            <label>粗细(mm)<input id="lineWidth" class="num input" type="number" min="0.05" max="2" step="0.05"></label>
           </div>
-          <label>线型<select id="lineStyle" class="sel">
+          <label>线型<select id="lineStyle" class="sel input">
             <option value="solid">实线</option><option value="dashed">虚线</option>
           </select></label>
           <p class="hint">仅绘制四周边框，不会出现田字格 / 对角线。</p>
@@ -94,59 +109,95 @@
       <details open>
         <summary>文字设置</summary>
         <div class="group">
-          <label>字体<select id="fontFamily" class="sel"></select></label>
-          <label>自定义字体名（填本机已安装字体，留空则用上方选择）<input id="customFont" class="text" type="text" placeholder="例如：华文楷体 / Source Han Serif SC"></label>
+          <label>字体<select id="fontFamily" class="sel input"></select></label>
+          <label>自定义字体名（填本机已安装字体，留空则用上方选择）<input id="customFont" class="text input" type="text" placeholder="例如：华文楷体 / Source Han Serif SC"></label>
           <div class="row">
-            <label>字号(pt)<input id="fontSize" class="num" type="number" min="6" max="36" step="0.5"></label>
+            <label>字号(pt)<input id="fontSize" class="num input" type="number" min="6" max="36" step="0.5"></label>
             <label>颜色<input id="textColor" class="color" type="color"></label>
           </div>
-          <label class="check"><input id="bold" type="checkbox"> 加粗</label>
-          <label>水平对齐<select id="align" class="sel">
+          <label class="switch switch--sm">
+            <input id="bold" type="checkbox">
+            <span class="switch__content">
+              <span class="switch__control"><span class="switch__thumb"></span></span>
+              <span data-slot="label">加粗</span>
+            </span>
+          </label>
+          <label>水平对齐<select id="align" class="sel input">
             <option value="center">居中</option><option value="left">左对齐</option><option value="right">右对齐</option>
           </select></label>
-          <label>垂直对齐<select id="valign" class="sel">
+          <label>垂直对齐<select id="valign" class="sel input">
             <option value="middle">居中</option><option value="top">靠上</option><option value="bottom">靠下</option>
           </select></label>
-          <label class="check"><input id="autoFit" type="checkbox"> 自动缩小文字以适应单元格</label>
+          <label class="switch switch--sm">
+            <input id="autoFit" type="checkbox">
+            <span class="switch__content">
+              <span class="switch__control"><span class="switch__thumb"></span></span>
+              <span data-slot="label">自动缩小文字以适应单元格</span>
+            </span>
+          </label>
         </div>
       </details>
 
       <details>
         <summary>排版设置</summary>
         <div class="group">
-          <div class="radio-row">
-            <label class="check"><input type="radio" name="layoutMode" value="auto"> 自动排版</label>
-            <label class="check"><input type="radio" name="layoutMode" value="free"> 自由排版</label>
+          <div class="radio-row" role="radiogroup" aria-label="排版模式">
+            <label class="radio">
+              <input type="radio" name="layoutMode" value="auto">
+              <span class="radio__content">
+                <span class="radio__control"><span class="radio__indicator"></span></span>
+                <span data-slot="label">自动排版</span>
+              </span>
+            </label>
+            <label class="radio">
+              <input type="radio" name="layoutMode" value="free">
+              <span class="radio__content">
+                <span class="radio__control"><span class="radio__indicator"></span></span>
+                <span data-slot="label">自由排版</span>
+              </span>
+            </label>
           </div>
-          <label>空格处理<select id="spaceMode" class="sel">
+          <label>空格处理<select id="spaceMode" class="sel input">
             <option value="cell">占用一个格子</option><option value="gap">不占格（忽略）</option>
           </select></label>
-          <label>段落间距(行)<input id="paraSpacing" class="num" type="number" min="0" max="10" step="1"></label>
-          <label class="check"><input id="blankLines" type="checkbox"> 保留空行</label>
-          <label class="check"><input id="centerGrid" type="checkbox"> 网格在页面内居中</label>
+          <label>段落间距(行)<input id="paraSpacing" class="num input" type="number" min="0" max="10" step="1"></label>
+          <label class="switch switch--sm">
+            <input id="blankLines" type="checkbox">
+            <span class="switch__content">
+              <span class="switch__control"><span class="switch__thumb"></span></span>
+              <span data-slot="label">保留空行</span>
+            </span>
+          </label>
+          <label class="switch switch--sm">
+            <input id="centerGrid" type="checkbox">
+            <span class="switch__content">
+              <span class="switch__control"><span class="switch__thumb"></span></span>
+              <span data-slot="label">网格在页面内居中</span>
+            </span>
+          </label>
           <div class="subhead">行高 / 列宽覆盖</div>
           <div class="row">
-            <label>第几行<input id="rowIdx" class="num" type="number" min="1" step="1" placeholder="1"></label>
-            <label>高度(mm)<input id="rowHeight" class="num" type="number" min="2" step="0.5" placeholder="12"></label>
+            <label>第几行<input id="rowIdx" class="num input" type="number" min="1" step="1" placeholder="1"></label>
+            <label>高度(mm)<input id="rowHeight" class="num input" type="number" min="2" step="0.5" placeholder="12"></label>
           </div>
           <div class="btn-row">
-            <button id="setRowH" class="btn small">应用行高</button>
-            <button id="resetRowH" class="btn small">恢复默认</button>
+            <button id="setRowH" class="button button--secondary button--sm">应用行高</button>
+            <button id="resetRowH" class="button button--ghost button--sm">恢复默认</button>
           </div>
           <div class="row">
-            <label>第几列<input id="colIdx" class="num" type="number" min="1" step="1" placeholder="1"></label>
-            <label>宽度(mm)<input id="colWidth" class="num" type="number" min="2" step="0.5" placeholder="12"></label>
+            <label>第几列<input id="colIdx" class="num input" type="number" min="1" step="1" placeholder="1"></label>
+            <label>宽度(mm)<input id="colWidth" class="num input" type="number" min="2" step="0.5" placeholder="12"></label>
           </div>
           <div class="btn-row">
-            <button id="setColW" class="btn small">应用列宽</button>
-            <button id="resetColW" class="btn small">恢复默认</button>
+            <button id="setColW" class="button button--secondary button--sm">应用列宽</button>
+            <button id="resetColW" class="button button--ghost button--sm">恢复默认</button>
           </div>
           <div class="subhead">合并单元格</div>
           <p class="hint">在预览模式勾选「框选合并」，点击起点和终点后执行合并；行号 / 列号从 1 开始。</p>
           <div class="btn-row">
-            <button id="mergeBtn" class="btn small">合并选区</button>
-            <button id="splitBtn" class="btn small">拆分所选</button>
-            <button id="clearMerges" class="btn small">清除全部</button>
+            <button id="mergeBtn" class="button button--secondary button--sm">合并选区</button>
+            <button id="splitBtn" class="button button--secondary button--sm">拆分所选</button>
+            <button id="clearMerges" class="button button--danger-soft button--sm">清除全部</button>
           </div>
         </div>
       </details>
@@ -156,16 +207,16 @@
         <div class="group">
           <p class="hint">用于标题、署名、日期等。页码 / 行 / 列从 1 开始；文字从指定格起逐格排列。</p>
           <div class="row">
-            <label>页<input id="placePage" class="num" type="number" min="1" value="1"></label>
-            <label>行<input id="placeRow" class="num" type="number" min="1" value="1"></label>
-            <label>列<input id="placeCol" class="num" type="number" min="1" value="1"></label>
+            <label>页<input id="placePage" class="num input" type="number" min="1" value="1"></label>
+            <label>行<input id="placeRow" class="num input" type="number" min="1" value="1"></label>
+            <label>列<input id="placeCol" class="num input" type="number" min="1" value="1"></label>
           </div>
-          <label>文字<input id="placeText" class="text" type="text" placeholder="例如：小明"></label>
-          <button id="placeBtn" class="btn small wide">放置文字</button>
+          <label>文字<input id="placeText" class="text input" type="text" placeholder="例如：小明"></label>
+          <button id="placeBtn" class="button button--primary button--sm button--full-width">放置文字</button>
           <div class="btn-row">
-            <button id="listPlacements" class="btn small">查看已放置</button>
-            <button id="clearPlacements" class="btn small">清除放置</button>
-            <button id="clearOverrides" class="btn small">清除手动固定</button>
+            <button id="listPlacements" class="button button--secondary button--sm">查看已放置</button>
+            <button id="clearPlacements" class="button button--danger-soft button--sm">清除放置</button>
+            <button id="clearOverrides" class="button button--ghost button--sm">清除手动固定</button>
           </div>
         </div>
       </details>
@@ -174,16 +225,16 @@
         <summary>模板与导出</summary>
         <div class="group">
           <div class="row">
-            <input id="templateName" class="text" type="text" placeholder="自定义模板名称">
-            <button id="saveTemplate" class="btn small">另存模板</button>
+            <input id="templateName" class="text input" type="text" placeholder="自定义模板名称">
+            <button id="saveTemplate" class="button button--secondary button--sm">另存模板</button>
           </div>
-          <label>PDF 分辨率(dpi)<input id="pdfDpi" class="num" type="number" min="72" max="600" step="30"></label>
-          <label>PDF 模式<select id="pdfMode" class="sel">
+          <label>PDF 分辨率(dpi)<input id="pdfDpi" class="num input" type="number" min="72" max="600" step="30"></label>
+          <label>PDF 模式<select id="pdfMode" class="sel input">
             <option value="bitmap">整页位图（兼容性最好）</option>
             <option value="vector-grid">矢量网格 + 高清中文文字</option>
           </select></label>
-          <label>PNG 分辨率(dpi)<input id="pngDpi" class="num" type="number" min="72" max="600" step="30"></label>
-          <label>PNG 导出范围<select id="pngScope" class="sel">
+          <label>PNG 分辨率(dpi)<input id="pngDpi" class="num input" type="number" min="72" max="600" step="30"></label>
+          <label>PNG 导出范围<select id="pngScope" class="sel input">
             <option value="all">全部页面</option><option value="current">仅当前页</option>
           </select></label>
         </div>
@@ -195,20 +246,32 @@
   <!-- 中间预览 -->
   <section class="center panel">
     <div class="preview-toolbar">
-      <div class="segmented">
-        <button id="modeText" class="seg active">文本模式</button>
-        <button id="modePreview" class="seg">预览模式</button>
+      <div class="tabs gz-mode-tabs" role="tablist" aria-label="编辑模式">
+        <div class="tabs__list-container">
+          <div class="tabs__list" data-orientation="horizontal">
+            <button id="modeText" class="tabs__tab" type="button" role="tab" aria-selected="true" aria-controls="pages" data-selected="true">文本模式</button>
+            <button id="modePreview" class="tabs__tab" type="button" role="tab" aria-selected="false" aria-controls="pages" data-selected="false">预览模式</button>
+          </div>
+        </div>
       </div>
-      <label class="check select-tool"><input id="selectTool" type="checkbox"> 框选合并</label>
+      <label class="checkbox select-tool">
+        <input id="selectTool" type="checkbox">
+        <span class="checkbox__content">
+          <span class="checkbox__control">
+            <svg class="checkbox__indicator" data-slot="checkbox-default-indicator--checkmark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span data-slot="label">框选合并</span>
+        </span>
+      </label>
       <div class="zoom">
-        <button id="zoomOut" class="btn icon" title="缩小">−</button>
-        <input id="zoomRange" type="range" min="20" max="200" step="5" value="75">
-        <button id="zoomIn" class="btn icon" title="放大">+</button>
+        <button id="zoomOut" class="button button--ghost button--icon-only button--sm" aria-label="缩小" data-tooltip="缩小">−</button>
+        <input id="zoomRange" class="zoom-range" type="range" min="20" max="200" step="5" value="75">
+        <button id="zoomIn" class="button button--ghost button--icon-only button--sm" aria-label="放大" data-tooltip="放大">+</button>
         <span id="zoomLabel">75%</span>
-        <button id="fitBtn" class="btn small">适应宽度</button>
+        <button id="fitBtn" class="button button--secondary button--sm">适应宽度</button>
       </div>
     </div>
-    <div class="pages" id="pages"></div>
+    <div class="pages" id="pages" role="tabpanel" aria-label="页面预览"></div>
   </section>
 
   <!-- 右侧文字编辑 -->
@@ -217,7 +280,7 @@
       <span>文章内容</span><span id="charCount" class="muted">0 字</span>
     </div>
     <textarea id="contentInput" spellcheck="false" placeholder="在此输入或粘贴完整文章，右侧预览将自动逐格排版。&#10;&#10;空行表示段落间隔。"></textarea>
-    <div class="stats">
+    <div class="stats card card--secondary">
       <div class="stat-row"><span>总页数</span><b id="pageCount">1</b></div>
       <div class="stat-row"><span>已用格子</span><b id="usedCount">0 / 0</b></div>
       <div class="usage"><i id="usageBar"></i></div>
@@ -235,8 +298,18 @@
   </aside>
 </main>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="gz-toast" hidden></div>
 <div id="cellEditor" class="cell-editor" hidden><input id="cellInput" type="text" maxlength="200"></div>
+
+<dialog id="gzModal" class="gz-modal" aria-labelledby="gzModalTitle">
+  <div class="modal__dialog">
+    <button type="button" class="button button--ghost button--icon-only button--sm modal__close-trigger" data-modal-close aria-label="关闭">×</button>
+    <header class="modal__header"><h2 id="gzModalTitle" class="modal__heading"></h2></header>
+    <div class="modal__body"></div>
+    <footer class="modal__footer"></footer>
+  </div>
+</dialog>
+<div id="gzTooltip" class="tooltip gz-tooltip" role="tooltip" hidden></div>
 
 <script src="js/constants.js"></script>
 <script src="js/store.js"></script>
@@ -244,6 +317,7 @@
 <script src="js/render.js"></script>
 <script src="js/zip.js"></script>
 <script src="js/export.js"></script>
+<script src="js/ui.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
