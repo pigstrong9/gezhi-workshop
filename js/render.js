@@ -133,7 +133,9 @@
           '" height="' + num(p.h) + '" fill="none" stroke="' + esc(p.color) +
           '" stroke-width="' + num(p.sw) + '"' +
           (p.dash ? ' stroke-dasharray="' + num(p.sw * 4) + ' ' + num(p.sw * 3) + '"' : '') +
-          (p.t === 'rect' ? ' data-r="' + p.r + '" data-c="' + p.c + '"' : '') + '/>');
+          /* fill=none 的 SVG 矩形默认只有描边可命中；格子内部点不到
+           * 会让预览模式的点击编辑失效，这里显式放开整格命中。 */
+          (p.t === 'rect' ? ' data-r="' + p.r + '" data-c="' + p.c + '" pointer-events="all"' : '') + '/>');
       } else if (p.t === 'vline') {
         s.push('<line x1="' + num(p.x) + '" y1="' + num(p.y1) + '" x2="' + num(p.x) +
           '" y2="' + num(p.y2) + '" stroke="' + esc(p.color) +

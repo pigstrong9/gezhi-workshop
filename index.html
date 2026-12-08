@@ -192,13 +192,6 @@
             <button id="setColW" class="button button--secondary button--sm">应用列宽</button>
             <button id="resetColW" class="button button--ghost button--sm">恢复默认</button>
           </div>
-          <div class="subhead">合并单元格</div>
-          <p class="hint">在预览模式勾选「框选合并」，点击起点和终点后执行合并；行号 / 列号从 1 开始。</p>
-          <div class="btn-row">
-            <button id="mergeBtn" class="button button--secondary button--sm">合并选区</button>
-            <button id="splitBtn" class="button button--secondary button--sm">拆分所选</button>
-            <button id="clearMerges" class="button button--danger-soft button--sm">清除全部</button>
-          </div>
         </div>
       </details>
 
@@ -254,7 +247,7 @@
           </div>
         </div>
       </div>
-      <label class="checkbox select-tool">
+      <label class="checkbox select-tool" data-tooltip="框选合并：按住 Ctrl 点击起点和终点；也可右键直接合并 / 拆分">
         <input id="selectTool" type="checkbox">
         <span class="checkbox__content">
           <span class="checkbox__control">
@@ -270,6 +263,18 @@
         <span id="zoomLabel">75%</span>
         <button id="fitBtn" class="button button--secondary button--sm">适应宽度</button>
       </div>
+    </div>
+    <div id="selectionBar" class="selection-bar" hidden>
+      <span id="selectionInfo" class="selection-info">点击起点和终点框选</span>
+      <div class="selection-actions">
+        <button id="mergeBtn" class="button button--primary button--sm">合并选区</button>
+        <button id="splitBtn" class="button button--secondary button--sm">拆分所选</button>
+        <button id="clearMerges" class="button button--ghost button--sm">清除全部</button>
+      </div>
+    </div>
+    <div id="cellContextMenu" class="cell-context-menu" hidden>
+      <button id="ctxMergeBtn" class="button button--sm" type="button">合并选区</button>
+      <button id="ctxSplitBtn" class="button button--sm" type="button">拆分所选</button>
     </div>
     <div class="pages" id="pages" role="tabpanel" aria-label="页面预览"></div>
   </section>

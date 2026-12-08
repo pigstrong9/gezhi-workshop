@@ -111,6 +111,51 @@
     toast('已重做');
   }
 
+  /* ---------------- 框选操作条 / 右键菜单 ---------------- */
+  function hideCellContextMenu() {
+    var menu = $('cellContextMenu');
+    if (menu) menu.hidden = true;
+  }
+  function syncSelectionBar() {
+    var bar = $('selectionBar');
+    if (!bar) return;
+    bar.hidden = !state.selectTool;
+    if (!state.selectTool) return;
+    var s = state.selection;
+    if (s && s.stage) {
+      var r1 = Math.min(s.r1, s.r2), r2 = Math.max(s.r1, s.r2);
+      var c1 = Math.min(s.c1, s.c2), c2 = Math.max(s.c1, s.c2);
+      $('selectionInfo').textContent = '已选 ' + (r2 - r1 + 1) + ' 行 × ' + (c2 - c1 + 1) +
+        ' 列（第 ' + (s.page + 1) + ' 页），点「合并选区」或右键执行';
+    } else {
+      $('selectionInfo').textContent = '按住 Ctrl 点击起点和终点；也可右键直接合并 / 拆分';
+    }
+    $('mergeBtn').disabled = !s || !s.stage;
+    $('splitBtn').disabled = !s || !s.stage;
+  }
+  function showCellContextMenu(e, rect) {
+    var menu = $('cellContextMenu');
+    if (!menu) return;
+    e.preventDefault();
+    var wrap = rect.closest('.page-wrap');
+    if (!wrap) return;
+    var pi = parseInt(wrap.dataset.page, 10);
+    var r = parseInt(rect.getAttribute('data-r'), 10);
+    var c = parseInt(rect.getAttribute('data-c'), 10);
+    var s = state.selection;
+    if (!s || s.page !== pi || s.stage === 2) {
+      state.selection = { page: pi, r1: r, c1: c, r2: r, c2: c, stage: 1 };
+    } else {
+      state.selection.r2 = r; state.selection.c2 = c; state.selection.stage = 2;
+    }
+    applyHighlight();
+    syncSelectionBar();
+    $('ctxMergeBtn').disabled = state.selection.stage !== 2;
+    menu.hidden = false;
+    menu.style.left = Math.max(8, Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+  }
+
   /* ---------------- 渲染 ---------------- */
   function renderPages() {
     var box = $('pages');
@@ -134,6 +179,7 @@
     center.classList.toggle('preview-mode', state.uiMode === 'preview' && !state.selectTool);
     center.classList.toggle('select-mode', state.selectTool);
     applyHighlight();
+    syncSelectionBar();
   }
 
   function renderStats() {
@@ -511,6 +557,9 @@
         d.merges.push({ page: s.page, r1: r1, c1: c1, r2: r2, c2: c2 });
       });
       toast('已合并 ' + (r2 - r1 + 1) + ' 行 × ' + (c2 - c1 + 1) + ' 列');
+      state.selection = null;
+      applyHighlight();
+      syncSelectionBar();
     });
     $('splitBtn').addEventListener('click', function () {
       var s = state.selection;
@@ -611,7 +660,13 @@
     $('modeText').setAttribute('aria-selected', mode === 'text' ? 'true' : 'false');
     $('modePreview').setAttribute('aria-selected', mode === 'preview' ? 'true' : 'false');
     if (GZ.UI) GZ.UI.syncTabs();
-    if (mode === 'text') { state.selectTool = false; $('selectTool').checked = false; state.selection = null; }
+    /* 只在回到文本模式时清除框选；预览模式必须保留勾选，
+     * 否则先勾选「框选合并」再切到预览会丢失工具状态。 */
+    if (mode === 'text') {
+      state.selectTool = false;
+      $('selectTool').checked = false;
+      state.selection = null;
+    }
     renderPages();
   }
 
@@ -665,12 +720,15 @@
       var c = parseInt(rect.getAttribute('data-c'), 10);
       state.currentPage = pi;
       if (state.selectTool) {
+        /* 普通左键不再改变选区，避免连点误选；只有 Ctrl / Cmd + 点击才算框选。 */
+        if (!(e.ctrlKey || e.metaKey)) return;
         if (!state.selection || state.selection.page !== pi || state.selection.stage === 2) {
           state.selection = { page: pi, r1: r, c1: c, r2: r, c2: c, stage: 1 };
         } else {
           state.selection.r2 = r; state.selection.c2 = c; state.selection.stage = 2;
         }
         applyHighlight();
+        syncSelectionBar();
         return;
       }
       if (state.uiMode !== 'preview') {
@@ -680,6 +738,24 @@
       openCellEditor(pi, r, c, rect);
     });
     $('pages').addEventListener('scroll', function () { closeCellEditor(false); });
+    $('pages').addEventListener('contextmenu', function (e) {
+      if (!state.selectTool) return;
+      var rect = e.target.closest ? e.target.closest('rect[data-r]') : null;
+      if (rect) showCellContextMenu(e, rect);
+    });
+    document.addEventListener('click', hideCellContextMenu, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') hideCellContextMenu();
+    });
+    window.addEventListener('scroll', hideCellContextMenu, true);
+    $('ctxMergeBtn').addEventListener('click', function () {
+      hideCellContextMenu();
+      $('mergeBtn').click();
+    });
+    $('ctxSplitBtn').addEventListener('click', function () {
+      hideCellContextMenu();
+      $('splitBtn').click();
+    });
   }
 
   function applyHighlight() {

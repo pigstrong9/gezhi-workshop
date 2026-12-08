@@ -517,6 +517,13 @@
       return out.indexOf('ABCDEFGH') >= 0;
     })());
 
+    check('预览格子 SVG 整格可命中', (function () {
+      var d = GZ.newDoc('blank');
+      var svg = GZ.Render.toSVG(GZ.Layout.build(d), 0);
+      return /<rect[^>]*data-r="0" data-c="0" pointer-events="all"/.test(svg) &&
+        (svg.match(/pointer-events="all"/g) || []).length === d.grid.rows * d.grid.cols;
+    })());
+
     /* ---- 离线静态检查 ---- */
     if (fs && path) {
       var root = path.join(__dirname, '..');

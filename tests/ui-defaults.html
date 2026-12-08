@@ -35,6 +35,22 @@
       errors: window.__errors || []
     };
     var win = f.contentWindow, app = win.GZ.app;
+
+    d.getElementById('modePreview').click();
+    var cell = d.querySelector('.paper svg rect[data-r]');
+    var cb = cell.getBoundingClientRect();
+    var hit = d.elementFromPoint(cb.left + cb.width / 2, cb.top + cb.height / 2);
+    result.cellHitDataR = hit ? hit.getAttribute('data-r') : null;
+    result.cellHitOk = !!hit && hit.getAttribute('data-r') === cell.getAttribute('data-r');
+
+    var selectTool = d.getElementById('selectTool');
+    selectTool.checked = true;
+    selectTool.dispatchEvent(new win.Event('change', { bubbles: true }));
+    d.getElementById('modePreview').click();
+    result.previewPreservesSelectTool = selectTool.checked && app.selectTool;
+    d.getElementById('modeText').click();
+    result.textResetsSelectTool = !selectTool.checked && !app.selectTool;
+
     function probeLeave() {
       var evt = new win.Event('beforeunload', { cancelable: true });
       win.dispatchEvent(evt);

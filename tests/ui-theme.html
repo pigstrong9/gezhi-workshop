@@ -56,6 +56,36 @@
       check('复选框选中态生效', q('.select-tool').matches(':has(input:checked)'));
       check('复选框为小圆角方形', cs('.checkbox__control', 'borderRadius') === '4px', cs('.checkbox__control', 'borderRadius'));
 
+      var selectionBar = d.getElementById('selectionBar');
+      check('框选工具显示顶部操作条', !selectionBar.hidden && selectionBar.contains(d.getElementById('mergeBtn')));
+
+      var clickCell = d.querySelector('.paper svg rect[data-r="0"][data-c="0"]');
+      var cRect = clickCell.getBoundingClientRect();
+      function cellClick(ctrl) {
+        clickCell.dispatchEvent(new w.MouseEvent('click', {
+          bubbles: true, ctrlKey: ctrl, clientX: cRect.left + 5, clientY: cRect.top + 5
+        }));
+      }
+      cellClick(false);
+      check('普通点击不改选区', !w.GZ.app.selection);
+      cellClick(true);
+      check('Ctrl 点击设置起点', !!w.GZ.app.selection && w.GZ.app.selection.stage === 1);
+      var secondCell = d.querySelector('.paper svg rect[data-r="0"][data-c="2"]');
+      var sRect = secondCell.getBoundingClientRect();
+      secondCell.dispatchEvent(new w.MouseEvent('click', {
+        bubbles: true, ctrlKey: true, clientX: sRect.left + 5, clientY: sRect.top + 5
+      }));
+      check('第二次 Ctrl 点击完成框选', !!w.GZ.app.selection &&
+        w.GZ.app.selection.stage === 2 && w.GZ.app.selection.c2 === 2);
+      check('框选完成后合并按钮可用', !d.getElementById('mergeBtn').disabled);
+
+      var ctxCell = d.querySelector('.paper svg rect[data-r]');
+      var ctxRect = ctxCell.getBoundingClientRect();
+      ctxCell.dispatchEvent(new w.MouseEvent('contextmenu', {
+        bubbles: true, clientX: ctxRect.left + 5, clientY: ctxRect.top + 5
+      }));
+      check('右键显示合并菜单', !d.getElementById('cellContextMenu').hidden);
+
       d.querySelector('input[name=layoutMode][value=free]').click();
       check('单选可切换', d.querySelector('input[name=layoutMode][value=free]').checked);
       check('单选为圆形', cs('.radio__control', 'borderRadius') === '50%', cs('.radio__control', 'borderRadius'));
