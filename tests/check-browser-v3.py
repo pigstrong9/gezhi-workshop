@@ -40,6 +40,8 @@ u = (BASE / "ui-dom.html").read_text(encoding="utf-8", errors="replace")
 m = re.search(r'<pre id="result">(.*?)</pre>', u, re.S)
 if m:
     j = json.loads(html.unescape(m.group(1)))
+    print("UI framePadding=", j.get("framePadding"), "rowGap=", j.get("rowGap"),
+          "gapVertical=", j.get("gapVertical"), "font=", j.get("font"))
     print("UI defaults font=", j.get("font"), "oldFontRemoved=",
           "方正教材规范楷体" not in (j.get("fontOptions") or []),
           "errors=", j.get("errors"))

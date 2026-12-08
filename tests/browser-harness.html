@@ -87,6 +87,29 @@
     drm.merges = [{ page: 0, r1: 1, c1: 2, r2: 4, c2: 2 }];
     out.files['rowgap-merge.docx'] = b64(GZ.Export.buildDOCX(drm, GZ.Layout.build(drm)));
 
+    /* 用户提供的照片样式：逐行独立 + 行间留白 + 外框 */
+    var ds = GZ.newDoc('blank');
+    ds.name = '照片样式';
+    ds.grid.rows = 13; ds.grid.cols = 14;
+    ds.grid.rowGap = 2; ds.grid.framePadding = 3;
+    ds.content = '';
+    var Ls = GZ.Layout.build(ds);
+    out.files['style-frame.png'] = png(ds, Ls, 200);
+    out.files['style-frame.docx'] = b64(GZ.Export.buildDOCX(ds, Ls));
+    out.files['style-frame.pdf'] = b64(GZ.Export.buildPDFBytes(ds, Ls, 200, { mode: 'vector-grid' }));
+
+    [0, 2, 5].forEach(function (gap) {
+      var dg = GZ.newDoc('blank');
+      dg.name = '行间距' + gap;
+      dg.grid.rows = 4; dg.grid.cols = 3;
+      dg.grid.rowGap = gap; dg.grid.framePadding = 0;
+      dg.content = '';
+      var Lg = GZ.Layout.build(dg);
+      out.files['gap' + gap + '.png'] = png(dg, Lg, 200);
+      out.files['gap' + gap + '.docx'] = b64(GZ.Export.buildDOCX(dg, Lg));
+      out.files['gap' + gap + '.pdf'] = b64(GZ.Export.buildPDFBytes(dg, Lg, 200, { mode: 'vector-grid' }));
+    });
+
     var dx = GZ.newDoc('blank');
     dx.page.size = 'A5'; dx.page.width = 148; dx.page.height = 210;
     dx.grid.rows = 15; dx.grid.cols = 15;

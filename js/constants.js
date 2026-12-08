@@ -56,7 +56,11 @@
         lineWidth: 0.25,
         lineStyle: 'solid',
         mode: 'rect',
-        rowGap: 2
+        rowGap: 2,
+        /* 行间空白带内是否延续竖向分隔线 */
+        gapVertical: true,
+        /* 网格外框与格子之间的留白；0 表示不绘制外框 */
+        framePadding: 3
       },
       text: {
         fontFamily: '方正楷体简体',

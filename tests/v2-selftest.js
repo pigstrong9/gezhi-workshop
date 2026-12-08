@@ -287,6 +287,175 @@
       dAuto.page.width === 210 && dAuto.page.height === 297,
       dAuto.page.width + '×' + dAuto.page.height);
 
+    /* ---- V7：graphemes 在自动排版 / 指定位置 / 统计中一致 ---- */
+    var graphemes = [
+      { name: '家庭 Emoji', text: '👨‍👩‍👧‍👦', n: 1 },
+      { name: '肤色 Emoji', text: '👍🏽', n: 1 },
+      { name: 'ZWJ Emoji', text: '👩‍💻', n: 1 },
+      { name: '国旗 Emoji', text: '🇨🇳', n: 1 },
+      { name: '组合字符', text: 'e\u0301', n: 1 },
+      { name: '中文标点', text: '，。！？', n: 4 }
+    ];
+    check('grapheme 主实现与降级实现一致', graphemes.every(function (s) {
+      var a = GZ.Text.segment(s.text), b = GZ.Text.segmentFallback(s.text);
+      return a.length === s.n && b.length === s.n && a.join('') === b.join('');
+    }), graphemes.map(function (s) {
+      return s.name + ':' + GZ.Text.segment(s.text).length + '/' +
+        GZ.Text.segmentFallback(s.text).length;
+    }).join(' '));
+
+    check('自动排版每个感知字符占一格', graphemes.every(function (s) {
+      var d = GZ.newDoc('blank');
+      d.content = s.text;
+      var L = GZ.Layout.build(d), cells = L.pages[0].cells[0];
+      var filled = cells.filter(function (x) { return !!x; });
+      return filled.length === s.n && GZ.Text.segment(s.text).every(function (g, i) {
+        return filled[i] === g;
+      });
+    }));
+
+    check('指定位置文字使用同一分割规则', graphemes.every(function (s) {
+      var d = GZ.newDoc('blank');
+      d.content = '';
+      d.placements = [{ page: 0, row: 0, col: 0, text: s.text }];
+      var cells = GZ.Layout.build(d).pages[0].cells[0];
+      var filled = cells.filter(function (x) { return !!x; });
+      return filled.length === s.n && GZ.Text.segment(s.text).every(function (g, i) {
+        return filled[i] === g;
+      });
+    }));
+
+    check('字数统计与 grapheme 一致',
+      GZ.Text.count('👨‍👩‍👧‍👦👍🏽🇨🇳e\u0301，A\n\n下一段') === 9 &&
+      GZ.Text.count('\n\n') === 0,
+      String(GZ.Text.count('👨‍👩‍👧‍👦👍🏽🇨🇳e\u0301，A\n\n下一段')));
+
+    /* ---- V7：行间距 0 / 2 / 5 mm 在各格式一致 ---- */
+    [0, 2, 5].forEach(function (gap) {
+      var d = GZ.newDoc('blank');
+      d.grid.rows = 4; d.grid.cols = 3; d.grid.rowGap = gap;
+      d.grid.framePadding = 0;
+      var L = GZ.Layout.build(d), geo = L.geo;
+      check('行间距 ' + gap + 'mm：布局高度与坐标',
+        Math.abs(geo.gridH - (40 + 3 * gap)) < 0.01 &&
+        Math.abs(geo.yPos[1] - (10 + gap)) < 0.01 &&
+        Math.abs(d.page.height - (40 + 3 * gap + 20 + 2)) < 0.02,
+        'gridH=' + geo.gridH + ' y1=' + geo.yPos[1] + ' pageH=' + d.page.height);
+
+      var prim = GZ.Render.primitives(L, 0);
+      var rects = prim.filter(function (p) { return p.t === 'rect'; });
+      var row1 = rects.filter(function (p) { return p.c === 0 && p.r === 1; })[0];
+      check('行间距 ' + gap + 'mm：绘图指令不含间隙线',
+        rects.length === 12 && !!row1 && Math.abs(row1.y - (geo.oy + 10 + gap)) < 0.01 &&
+        rects.every(function (p) { return Math.abs(p.h - 10) < 0.01; }),
+        'rects=' + rects.length + ' y1=' + (row1 && row1.y));
+
+      var svg = GZ.Render.toSVG(L, 0);
+      check('行间距 ' + gap + 'mm：SVG 使用同一坐标',
+        svg.indexOf('y="' + (geo.oy + 10 + gap) + '"') >= 0);
+
+      var wx = decode(GZ.Export.buildDOCX(d, L));
+      var spacerCells = (wx.match(/<w:tcBorders><w:top w:val="nil"\/>/g) || []).length;
+      var gapTwips = Math.round(gap / 25.4 * 1440);
+      check('行间距 ' + gap + 'mm：DOCX 间隔行',
+        spacerCells === (gap > 0 ? 9 : 0) &&
+        (gap === 0 || wx.indexOf('w:val="' + gapTwips + '" w:hRule="exact"') >= 0),
+        'spacerCells=' + spacerCells + ' twips=' + gapTwips);
+
+      var pdf = new TextDecoder('latin1').decode(GZ.Export.buildPDFBytes(d, L, 72, { mode: 'vector-grid' }));
+      var rowCellCmd = num2pdf(geo.ox) + ' ' + num2pdf(geo.oy + 10 + gap) +
+        ' ' + num2pdf(geo.colW[0]) + ' 10 re S';
+      check('行间距 ' + gap + 'mm：PDF 矢量网格使用同一坐标',
+        pdf.indexOf(rowCellCmd) >= 0 && (pdf.match(/ re S/g) || []).length === 12,
+        'paths=' + (pdf.match(/ re S/g) || []).length + ' cmd=' + rowCellCmd);
+    });
+
+    function num2pdf(v) { return (Math.round(v * 10000) / 10000).toString(); }
+
+    var dmGap = GZ.newDoc('blank');
+    dmGap.grid.rows = 5; dmGap.grid.cols = 3; dmGap.grid.rowGap = 5;
+    dmGap.grid.framePadding = 0;
+    dmGap.merges = [{ page: 0, r1: 1, c1: 1, r2: 3, c2: 1 }];
+    var LMG = GZ.Layout.build(dmGap);
+    var mergedBox = GZ.Render.cellBox(LMG.geo, LMG.pages[0], 1, 1);
+    check('跨行合并跨越行间距（绘图）',
+      Math.abs(mergedBox.h - 40) < 0.01 &&
+      Math.abs(GZ.Render.cellAtPoint(LMG, 0, LMG.geo.ox + LMG.geo.xPos[1] + 1,
+        LMG.geo.oy + LMG.geo.yPos[1] + 10 + 2).r - 1) < 0.01 &&
+      GZ.Render.cellAtPoint(LMG, 0, LMG.geo.ox + LMG.geo.xPos[0] + 1,
+        LMG.geo.oy + LMG.geo.yPos[0] + 10 + 2) === null,
+      'h=' + mergedBox.h);
+    var xmg = decode(GZ.Export.buildDOCX(dmGap, LMG));
+    check('跨行合并跨越行间距（DOCX）',
+      (xmg.match(/<w:vMerge w:val="restart"\/>/g) || []).length === 1 &&
+      (xmg.match(/<w:vMerge\/>/g) || []).length === 4,
+      'continue=' + (xmg.match(/<w:vMerge\/>/g) || []).length);
+
+    var dv = GZ.newDoc('blank');
+    dv.grid.rows = 4; dv.grid.cols = 3; dv.grid.rowGap = 5; dv.grid.framePadding = 0;
+    var Lv = GZ.Layout.build(dv), pv = GZ.Render.primitives(Lv, 0);
+    var vlines = pv.filter(function (p) { return p.t === 'vline'; });
+    check('行间只保留外框竖线：每条空白带两条',
+      vlines.length === 6 && vlines.every(function (p) {
+        return Math.abs(p.y2 - p.y1 - 5) < 0.01;
+      }), 'vlines=' + vlines.length);
+    check('行间外框竖线：SVG / PDF 使用同一线段',
+      GZ.Render.toSVG(Lv, 0).indexOf('<line ') >= 0 &&
+      ((new TextDecoder('latin1').decode(GZ.Export.buildPDFBytes(dv, Lv, 72, { mode: 'vector-grid' })))
+        .match(/ l S/g) || []).length === 6,
+      'pdfLines=' + ((new TextDecoder('latin1').decode(GZ.Export.buildPDFBytes(dv, Lv, 72, { mode: 'vector-grid' })))
+        .match(/ l S/g) || []).length);
+    var xv = decode(GZ.Export.buildDOCX(dv, Lv));
+    check('行间外框竖线：DOCX 只画最左/最右边框',
+      (xv.match(/<w:tcBorders>[^]*?<w:left w:val="single"/g) || []).length === 3 &&
+      (xv.match(/<w:tcBorders>[^]*?<w:right w:val="single"/g) || []).length === 3);
+
+    var dvOff = GZ.clone(dv);
+    dvOff.grid.gapVertical = false;
+    var LvOff = GZ.Layout.build(dvOff);
+    check('行间竖线可关闭',
+      GZ.Render.primitives(LvOff, 0).filter(function (p) { return p.t === 'vline'; }).length === 0 &&
+      decode(GZ.Export.buildDOCX(dvOff, LvOff)).indexOf('<w:left w:val="nil"/>') >= 0);
+
+    var dvm = GZ.clone(dv);
+    dvm.merges = [{ page: 0, r1: 1, c1: 0, r2: 2, c2: 1 }];
+    var Lvm = GZ.Layout.build(dvm);
+    check('跨列合并不影响外框竖线',
+      GZ.Render.primitives(Lvm, 0).filter(function (p) { return p.t === 'vline'; }).length === 6,
+      'vlines=' + GZ.Render.primitives(Lvm, 0).filter(function (p) { return p.t === 'vline'; }).length);
+
+    var dOf = GZ.newDoc('blank');
+    dOf.page.size = 'A5'; dOf.page.width = 148; dOf.page.height = 210;
+    dOf.grid.rows = 20; dOf.grid.cols = 10; dOf.grid.rowGap = 0;
+    var lOf0 = GZ.Layout.build(dOf);
+    dOf.grid.rowGap = 5;
+    var lOf5 = GZ.Layout.build(dOf);
+    check('溢出计算包含行间距',
+      Math.abs(lOf5.stats.overflowH - lOf0.stats.overflowH - 95) < 0.01,
+      lOf0.stats.overflowH + ' → ' + lOf5.stats.overflowH);
+
+    /* ---- V7：网格外框与所有格式一致 ---- */
+    var dfm = GZ.newDoc('blank');
+    dfm.grid.rows = 3; dfm.grid.cols = 4; dfm.grid.framePadding = 3;
+    var Lfm = GZ.Layout.build(dfm), pf = GZ.Render.primitives(Lfm, 0);
+    var frame = pf.filter(function (p) { return p.t === 'frame'; })[0];
+    check('外框尺寸与留白',
+      !!frame && Math.abs(frame.w - (Lfm.geo.gridW + 6)) < 0.01 &&
+      Math.abs(frame.x - (Lfm.geo.ox - 3)) < 0.01);
+    check('外框写入 SVG / PDF',
+      GZ.Render.toSVG(Lfm, 0).indexOf('data-r=') >= 0 &&
+      (GZ.Render.toSVG(Lfm, 0).match(/<rect/g) || []).length === pf.filter(function (p) {
+        return p.t === 'rect' || p.t === 'frame';
+      }).length + 1 &&
+      ((new TextDecoder('latin1').decode(GZ.Export.buildPDFBytes(dfm, Lfm, 72, { mode: 'vector-grid' })))
+        .match(/ re S/g) || []).length === 13,
+      'svgRects=' + (GZ.Render.toSVG(Lfm, 0).match(/<rect/g) || []).length);
+    var xfm = decode(GZ.Export.buildDOCX(dfm, Lfm));
+    check('外框写入 DOCX 页面边框',
+      xfm.indexOf('<w:pgBorders w:offsetFrom="page">') >= 0 &&
+      xfm.indexOf('<w:top w:val="single"') >= 0,
+      'pgBorders=' + xfm.indexOf('<w:pgBorders'));
+
     /* ---- 离线静态检查 ---- */
     if (fs && path) {
       var root = path.join(__dirname, '..');

@@ -77,7 +77,11 @@
         m.paths.forEach(function (p) {
           content += pdfColor(p.color) + ' RG\n' + num2(p.sw) + ' w\n';
           content += (p.dash ? '[' + num2(p.sw * 4) + ' ' + num2(p.sw * 3) + '] 0 d\n' : '[] 0 d\n');
-          content += num2(p.x) + ' ' + num2(p.y) + ' ' + num2(p.w) + ' ' + num2(p.h) + ' re S\n';
+          if (p.t === 'vline') {
+            content += num2(p.x) + ' ' + num2(p.y1) + ' m\n' + num2(p.x) + ' ' + num2(p.y2) + ' l S\n';
+          } else {
+            content += num2(p.x) + ' ' + num2(p.y) + ' ' + num2(p.w) + ' ' + num2(p.h) + ' re S\n';
+          }
         });
         content += 'Q\n';
       }
@@ -133,7 +137,9 @@
         jpeg: jpeg, wpx: canvas.width, hpx: canvas.height,
         wpt: layout.pages[i].width * 72 / 25.4,
         hpt: layout.pages[i].height * 72 / 25.4,
-        paths: vectorGrid ? GZ.Render.primitives(layout, i).filter(function (p) { return p.t === 'rect'; }) : null
+        paths: vectorGrid ? GZ.Render.primitives(layout, i).filter(function (p) {
+          return p.t === 'rect' || p.t === 'frame' || p.t === 'vline';
+        }) : null
       });
     }
     return buildPDF(metas);
@@ -195,15 +201,17 @@
     return '<w:tc>' + pr.join('') + '<w:p>' + ppr + run + '</w:p></w:tc>';
   }
 
-  function nilBorders() {
-    return '<w:tcBorders>' + ['top', 'left', 'bottom', 'right'].map(function (side) {
-      return '<w:' + side + ' w:val="nil"/>';
-    }).join('') + '</w:tcBorders>';
-  }
-  function spacerCellXml(w, span, vMerge) {
+  function spacerCellXml(w, span, vMerge, left, right, grid) {
+    function side(name, on) {
+      if (!on) return '<w:' + name + ' w:val="nil"/>';
+      return '<w:' + name + ' w:val="' + (grid.lineStyle === 'dashed' ? 'dashed' : 'single') +
+        '" w:sz="' + lineSz(grid.lineWidth) + '" w:color="' + hex(grid.lineColor) + '"/>';
+    }
+    var borders = '<w:tcBorders><w:top w:val="nil"/><w:bottom w:val="nil"/>' +
+      side('left', left) + side('right', right) + '</w:tcBorders>';
     return '<w:tc><w:tcPr><w:tcW w:w="' + twips(w) + '" w:type="dxa"/>' +
       (span > 1 ? '<w:gridSpan w:val="' + span + '"/>' : '') +
-      (vMerge ? '<w:vMerge/>' : '') + nilBorders() + '</w:tcPr>' +
+      (vMerge ? '<w:vMerge/>' : '') + borders + '</w:tcPr>' +
       '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>' +
       '<w:snapToGrid w:val="0"/></w:pPr>' +
       '<w:r><w:rPr><w:sz w:val="2"/></w:rPr></w:r></w:p></w:tc>';
@@ -215,16 +223,20 @@
     var geo = layout.geo, s = [];
     s.push('<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="' + twips(geo.rowGap) +
       '" w:hRule="exact"/></w:trPr>');
-    var c = 0;
+    var grid = doc.grid, c = 0;
     while (c < geo.cols) {
       var m = pg.owner[r + 1][c];
       if (m && m.r1 <= r && m.r2 >= r + 1) {
         var w = 0;
         for (var i = m.c1; i <= m.c2; i++) w += geo.colW[i];
-        s.push(spacerCellXml(w, m.spanCols, true));
+        s.push(spacerCellXml(w, m.spanCols, true,
+          grid.gapVertical !== false && m.c1 === 0,
+          grid.gapVertical !== false && m.c2 === geo.cols - 1, grid));
         c = m.c2 + 1;
       } else {
-        s.push(spacerCellXml(geo.colW[c], 1, false));
+        s.push(spacerCellXml(geo.colW[c], 1, false,
+          grid.gapVertical !== false && c === 0,
+          grid.gapVertical !== false && c === geo.cols - 1, grid));
         c++;
       }
     }
@@ -275,6 +287,25 @@
     return s.join('');
   }
 
+  /* 网格外框在 DOCX 中用页面边框实现，位置 = 页边距 - framePadding。
+   * offsetFrom=page，w:space 单位为磅，Word 上限 31。 */
+  function pageBordersXml(doc, layout) {
+    var geo = layout.geo;
+    if (!(geo.frame > 0)) return '';
+    var p = doc.page, grid = doc.grid;
+    function space(margin) {
+      return Math.max(0, Math.min(31, Math.round((margin - geo.frame) * 72 / 25.4)));
+    }
+    var attrs = ' w:val="' + (grid.lineStyle === 'dashed' ? 'dashed' : 'single') +
+      '" w:sz="' + lineSz(grid.lineWidth) + '" w:color="' + hex(grid.lineColor) + '"';
+    return '<w:pgBorders w:offsetFrom="page">' +
+      ['top', 'right', 'bottom', 'left'].map(function (side) {
+        var margin = side === 'top' ? p.marginTop : side === 'right' ? p.marginRight :
+          side === 'bottom' ? p.marginBottom : p.marginLeft;
+        return '<w:' + side + attrs + ' w:space="' + space(margin) + '"/>';
+      }).join('') + '</w:pgBorders>';
+  }
+
   function buildDOCX(doc, layout, opts) {
     assertExportable(doc, layout, opts);
     GZ.Layout.applyAutoPage(doc);
@@ -299,6 +330,7 @@
       '<w:pgMar w:top="' + twips(p.marginTop) + '" w:right="' + twips(p.marginRight) +
       '" w:bottom="' + twips(p.marginBottom) + '" w:left="' + twips(p.marginLeft) +
       '" w:header="0" w:footer="0" w:gutter="0"/>' +
+      pageBordersXml(doc, layout) +
       '<w:cols w:space="0"/></w:sectPr>');
 
     var documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +

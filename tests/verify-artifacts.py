@@ -12,7 +12,8 @@ root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "arti
 report = {}
 
 # ---- PDF ----
-for name in ["note-bitmap.pdf", "note-vector-grid.pdf", "multi.pdf", "rowgap.pdf"]:
+for name in ["note-bitmap.pdf", "note-vector-grid.pdf", "multi.pdf", "rowgap.pdf",
+             "style-frame.pdf", "gap0.pdf", "gap2.pdf", "gap5.pdf"]:
     pdf = pymupdf.open(root / name)
     page = pdf[0]
     pix = page.get_pixmap(matrix=pymupdf.Matrix(1.4, 1.4), alpha=False)
@@ -30,7 +31,8 @@ for name in ["note-bitmap.pdf", "note-vector-grid.pdf", "multi.pdf", "rowgap.pdf
 
 # ---- DOCX ----
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-for name in ["font.docx", "note.docx", "merges.docx", "multi.docx", "rowgap.docx", "rowgap-merge.docx"]:
+for name in ["font.docx", "note.docx", "merges.docx", "multi.docx", "rowgap.docx",
+             "rowgap-merge.docx", "style-frame.docx", "gap0.docx", "gap2.docx", "gap5.docx"]:
     with zipfile.ZipFile(root / name) as z:
         names = z.namelist()
         doc = z.read("word/document.xml").decode("utf-8")
@@ -46,10 +48,13 @@ for name in ["font.docx", "note.docx", "merges.docx", "multi.docx", "rowgap.docx
             "atLeastRows": doc.count('w:hRule="atLeast"'),
             "zeroCellMargins": '<w:tblCellMar><w:top w:w="0" w:type="dxa"/>' in doc,
             "hasFontTable": "word/fontTable.xml" in names,
+            "pageBorders": "<w:pgBorders" in doc,
+            "nilBorders": doc.count('<w:tcBorders><w:top w:val="nil"/>'),
         }
 
 # ---- PNG ----
-for name in ["font.png", "note.png", "merges.png", "unicode.png", "rowgap.png"]:
+for name in ["font.png", "note.png", "merges.png", "unicode.png", "rowgap.png",
+             "style-frame.png", "gap0.png", "gap2.png", "gap5.png"]:
     im = Image.open(root / name).convert("RGB")
     small = im.resize((620, int(im.height * 620 / im.width)))
     small.save(root / ("preview-" + name))

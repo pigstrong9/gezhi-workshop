@@ -225,6 +225,8 @@
     $('cellW').value = d.grid.cellW;
     $('cellH').value = d.grid.cellH;
     $('rowGap').value = d.grid.rowGap || 0;
+    $('framePadding').value = d.grid.framePadding || 0;
+    $('gapVertical').checked = d.grid.gapVertical !== false;
     $('gridMode').value = d.grid.mode;
     $('lineColor').value = d.grid.lineColor;
     $('lineWidth').value = d.grid.lineWidth;
@@ -258,7 +260,7 @@
       var v = el.type === 'checkbox' ? el.checked
         : el.type === 'number' ? parseFloat(el.value) : el.value;
       if (typeof v === 'number' && isNaN(v)) return;
-      if (path === 'grid.rowGap') v = Math.max(0, Math.min(20, v));
+      if (path === 'grid.rowGap' || path === 'grid.framePadding') v = Math.max(0, Math.min(20, v));
       commit(function (d) { setPath(d, path, v); }, { coalesce: !isDiscrete });
     });
   }
@@ -276,13 +278,14 @@
         marginB: 'page.marginBottom', marginL: 'page.marginLeft', marginR: 'page.marginRight' };
       bind(id, map[id]);
     });
-    ['pageBg', 'rows', 'cols', 'rowGap', 'lineColor', 'lineWidth', 'lineStyle',
+    ['pageBg', 'rows', 'cols', 'rowGap', 'framePadding', 'gapVertical', 'lineColor', 'lineWidth', 'lineStyle',
       'fontFamily', 'fontSize', 'textColor', 'bold', 'align', 'valign', 'autoFit',
       'spaceMode', 'paraSpacing', 'blankLines', 'centerGrid', 'pdfDpi', 'pdfMode', 'pngDpi', 'pngScope']
       .forEach(function (id) {
         var map = {
           pageBg: 'page.bg', rows: 'grid.rows', cols: 'grid.cols', cellW: 'grid.cellW',
-          cellH: 'grid.cellH', rowGap: 'grid.rowGap', lineColor: 'grid.lineColor', lineWidth: 'grid.lineWidth',
+          cellH: 'grid.cellH', rowGap: 'grid.rowGap', framePadding: 'grid.framePadding',
+          gapVertical: 'grid.gapVertical', lineColor: 'grid.lineColor', lineWidth: 'grid.lineWidth',
           lineStyle: 'grid.lineStyle', fontFamily: 'text.fontFamily', fontSize: 'text.fontSize',
           textColor: 'text.color', bold: 'text.bold', align: 'text.align', valign: 'text.valign',
           autoFit: 'text.autoFit', spaceMode: 'text.spaceMode', paraSpacing: 'layout.paragraphSpacing',

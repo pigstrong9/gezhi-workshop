@@ -9,6 +9,7 @@ var fakeCtx = {
   measureText: function (t) { return { width: String(t).length * 100 }; },
   setTransform: noop, clearRect: noop, save: noop, restore: noop, scale: noop,
   fillRect: noop, strokeRect: noop, setLineDash: noop, fillText: noop,
+  beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop,
   getImageData: function (x, y, w, h) {
     var data = new Uint8ClampedArray(w * h * 4);
     data.fill(255);

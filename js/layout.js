@@ -75,10 +75,16 @@
     return Array.from(segmenter.segment(s), function (part) { return part.segment; });
   }
 
+  /* 字数与自动排版一致：段落换行用于分行，不作为占格字符计数。
+   * 统计单位仍是 grapheme cluster，emoji / 组合字符各算一个。 */
+  function count(text) {
+    return segment(text).filter(function (g) { return g !== '\n' && g !== '\r'; }).length;
+  }
+
   GZ.Text = {
     segment: segment,
     segmentFallback: segmentFallback,
-    count: function (s) { return segment(s).length; },
+    count: count,
     isGraphemeAware: hasSegmenter
   };
 
@@ -112,6 +118,9 @@
     var gridW = x, gridH = y;
     var contentW = p.width - p.marginLeft - p.marginRight;
     var contentH = p.height - p.marginTop - p.marginBottom;
+    /* 外框必须落在页边距内，避免越出可打印区域。 */
+    var frame = Math.min(Math.max(0, parseFloat(g.framePadding) || 0),
+      p.marginLeft, p.marginRight, p.marginTop, p.marginBottom);
     var ox = p.marginLeft + (doc.layout.centerGrid ? Math.max(0, (contentW - gridW) / 2) : 0);
     var oy = p.marginTop;
     var overflowW = Math.max(0, gridW - contentW);
@@ -119,7 +128,7 @@
     var overflowX = overflowW > 0.01;
     var overflowY = overflowH > 0.01;
     return {
-      rows: rows, cols: cols, colW: colW, rowH: rowH, rowGap: gap,
+      rows: rows, cols: cols, colW: colW, rowH: rowH, rowGap: gap, frame: frame,
       xPos: xPos, yPos: yPos, gridW: gridW, gridH: gridH,
       ox: ox, oy: oy,
       pageW: p.width, pageH: p.height,
@@ -142,6 +151,7 @@
       next.rowHeights[k] = round3(Math.max(2, parseFloat(next.rowHeights[k]) * scale));
     });
     next.grid.rowGap = round3((next.grid.rowGap || 0) * scale);
+    next.grid.framePadding = round3((next.grid.framePadding || 0) * scale);
     return next;
   }
 

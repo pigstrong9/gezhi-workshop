@@ -31,7 +31,7 @@
     var prim1 = GZ.Render.primitives(L1, 0);
     var rects1 = prim1.filter(function (x) { return x.t === 'rect'; }).length;
     check('T1 无田字格辅助线', rects1 === d1.grid.rows * d1.grid.cols && prim1.every(function (x) {
-      return x.t === 'bg' || x.t === 'rect' || x.t === 'text';
+      return x.t === 'bg' || x.t === 'rect' || x.t === 'frame' || x.t === 'vline' || x.t === 'text';
     }), '边框数=' + rects1 + '，期望=' + (d1.grid.rows * d1.grid.cols));
     check('T1 SVG 可渲染', GZ.Render.toSVG(L1, 0).indexOf('<svg') === 0);
 

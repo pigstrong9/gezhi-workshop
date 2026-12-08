@@ -49,8 +49,16 @@
   function primitives(layout, pageIndex) {
     var doc = layout.doc, geo = layout.geo, pg = layout.pages[pageIndex];
     var grid = doc.grid, t = doc.text;
+    var gap = Math.max(0, parseFloat(grid.rowGap) || 0);
     var out = [];
     out.push({ t: 'bg', x: 0, y: 0, w: pg.width, h: pg.height, color: doc.page.bg || '#ffffff' });
+    if (geo.frame > 0) {
+      out.push({
+        t: 'frame', x: geo.ox - geo.frame, y: geo.oy - geo.frame,
+        w: geo.gridW + 2 * geo.frame, h: geo.gridH + 2 * geo.frame,
+        color: grid.lineColor, sw: grid.lineWidth
+      });
+    }
 
     for (var r = 0; r < geo.rows; r++) {
       for (var c = 0; c < geo.cols; c++) {
@@ -62,6 +70,22 @@
           r: r, c: c,
           color: grid.lineColor, sw: grid.lineWidth,
           dash: grid.lineStyle === 'dashed'
+        });
+      }
+    }
+
+    /* 行间空白带只延续最外侧边框的左右两条竖线，不画每个格子的内部竖线。 */
+    if (gap > 0 && grid.gapVertical !== false) {
+      for (var gr = 0; gr < geo.rows - 1; gr++) {
+        [0, geo.cols].forEach(function (b) {
+          out.push({
+            t: 'vline',
+            x: geo.ox + (b === 0 ? 0 : geo.gridW),
+            y1: geo.oy + geo.yPos[gr] + geo.rowH[gr],
+            y2: geo.oy + geo.yPos[gr + 1],
+            color: grid.lineColor, sw: grid.lineWidth,
+            dash: grid.lineStyle === 'dashed'
+          });
         });
       }
     }
@@ -104,12 +128,17 @@
       if (p.t === 'bg') {
         s.push('<rect x="0" y="0" width="' + num(p.w) + '" height="' + num(p.h) +
           '" fill="' + esc(p.color) + '"/>');
-      } else if (p.t === 'rect') {
+      } else if (p.t === 'rect' || p.t === 'frame') {
         s.push('<rect x="' + num(p.x) + '" y="' + num(p.y) + '" width="' + num(p.w) +
           '" height="' + num(p.h) + '" fill="none" stroke="' + esc(p.color) +
           '" stroke-width="' + num(p.sw) + '"' +
           (p.dash ? ' stroke-dasharray="' + num(p.sw * 4) + ' ' + num(p.sw * 3) + '"' : '') +
-          ' data-r="' + p.r + '" data-c="' + p.c + '"/>');
+          (p.t === 'rect' ? ' data-r="' + p.r + '" data-c="' + p.c + '"' : '') + '/>');
+      } else if (p.t === 'vline') {
+        s.push('<line x1="' + num(p.x) + '" y1="' + num(p.y1) + '" x2="' + num(p.x) +
+          '" y2="' + num(p.y2) + '" stroke="' + esc(p.color) +
+          '" stroke-width="' + num(p.sw) + '"' +
+          (p.dash ? ' stroke-dasharray="' + num(p.sw * 4) + ' ' + num(p.sw * 3) + '"' : '') + '/>');
       } else if (p.t === 'text') {
         s.push('<text x="' + num(p.x) + '" y="' + num(p.y) + '" font-family="' + esc(p.family) +
           '" font-size="' + num(p.size) + '" fill="' + esc(p.color) +
@@ -134,15 +163,23 @@
     ctx.save();
     ctx.scale(pxPerMm, pxPerMm);
     primitives(layout, pageIndex).forEach(function (p) {
-      if (opts.textOnly && p.t === 'rect') return;
+      if (opts.textOnly && (p.t === 'rect' || p.t === 'frame' || p.t === 'vline')) return;
       if (p.t === 'bg') {
         ctx.fillStyle = p.color;
         ctx.fillRect(p.x, p.y, p.w, p.h);
-      } else if (p.t === 'rect') {
+      } else if (p.t === 'rect' || p.t === 'frame') {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.sw;
         ctx.setLineDash(p.dash ? [p.sw * 4, p.sw * 3] : []);
         ctx.strokeRect(p.x, p.y, p.w, p.h);
+      } else if (p.t === 'vline') {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.sw;
+        ctx.setLineDash(p.dash ? [p.sw * 4, p.sw * 3] : []);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y1);
+        ctx.lineTo(p.x, p.y2);
+        ctx.stroke();
       } else if (p.t === 'text') {
         ctx.setLineDash([]);
         ctx.fillStyle = p.color;
@@ -164,8 +201,21 @@
     var c = 0, r = 0;
     while (c < geo.cols - 1 && x >= geo.xPos[c] + geo.colW[c]) c++;
     while (r < geo.rows - 1 && y >= geo.yPos[r] + geo.rowH[r]) r++;
-    if (y < geo.yPos[r] - 0.01 || y > geo.yPos[r] + geo.rowH[r] + 0.01) return null; // 行间空白不属于任何格子
     var m = pg.owner[r][c];
+    /* 行间空白通常不属于任何格子；但若被跨行合并覆盖，则仍属于该合并格。 */
+    if (y < geo.yPos[r] - 0.01) {
+      var prev = r > 0 ? pg.owner[r - 1][c] : null;
+      if (prev && prev.r1 <= r - 1 && prev.r2 >= r) {
+        return { page: pageIndex, r: prev.r1, c: prev.c1 };
+      }
+      return null;
+    }
+    if (y > geo.yPos[r] + geo.rowH[r] + 0.01) {
+      if (m && m.r1 <= r && m.r2 >= r + 1) {
+        return { page: pageIndex, r: m.r1, c: m.c1 };
+      }
+      return null;
+    }
     if (m) return { page: pageIndex, r: m.r1, c: m.c1 };
     return { page: pageIndex, r: r, c: c };
   }

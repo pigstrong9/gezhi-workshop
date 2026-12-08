@@ -10,11 +10,11 @@
 ### 修改
 | 文件 | 主要变更 |
 |---|---|
-| `js/layout.js` | grapheme cluster 分格；`geometry()` 输出横向/纵向溢出量；新增 `suggestFit()` / `scaledDoc()`；`stats` 增加溢出细分字段；新增 `grid.rowGap` 行间距计算；新增 `applyAutoPage()` 自动纸张尺寸 |
+| `js/layout.js` | grapheme cluster 分格；`geometry()` 输出横向/纵向溢出量；新增 `suggestFit()` / `scaledDoc()`；`stats` 增加溢出细分字段；新增 `grid.rowGap` 行间距与 `grid.framePadding` 外框留白；新增 `applyAutoPage()` 自动纸张尺寸 |
 | `js/render.js` | 抽出 `cellPad()` / `fitFontSize()` 供预览与 Word 共用；`drawPageToCanvas()` 支持 `textOnly` 文字层；`cellBox()` 计入行间距，`cellAtPoint()` 忽略行间空白 |
 | `js/export.js` | 导出前溢出阻断；Word 零内边距 / 字体表 / 行高策略 / 分页 / 行间距间隔行；PDF 矢量网格模式；`buildPDFBytes()`；自动纸张 `pgSz` 与零高度尾段落 |
 | `js/app.js` | 分项警告 + 一键适配按钮；三种导出统一经过 `guardExport()`；PDF 模式控件；本地字体加载后重绘；未提交修改离开页面提示 |
-| `js/constants.js` | 默认配置新增 `export.pdfMode`、`grid.rowGap`；默认 13 行 × 14 列、行间距 2 mm、四边边距 10 mm、自动纸张；移除方正教材规范楷体，默认并内置方正楷体简体；旧版存档迁移 |
+| `js/constants.js` | 默认配置新增 `export.pdfMode`、`grid.rowGap`、`grid.framePadding=3`；默认 13 行 × 14 列、行间距 2 mm、外框留白 3 mm、四边边距 10 mm、自动纸张；移除方正教材规范楷体，默认并内置方正楷体简体；旧版存档迁移 |
 | `index.html` | 新增 PDF 模式下拉框、「行间距(mm)」输入框与「自动（跟随网格）」纸张档位 |
 | `css/style.css` | 警告区按钮样式；`@font-face` 加载随项目附带的方正楷体简体 |
 | `tests/node-selftest.js` | 加载 V2 自检并汇总失败状态 |
@@ -23,7 +23,7 @@
 ### 新增
 | 文件 | 用途 |
 |---|---|
-| `tests/v2-selftest.js` | 61 项 V2/V3/V4 Node 断言（含行间距、自动纸张、内置字体与默认迁移） |
+| `tests/v2-selftest.js` | 91 项 V2/V3/V4/V7 Node 断言（含 grapheme 一致性、行间距 0/2/5、行间竖线、外框、自动纸张、内置字体与默认迁移） |
 | `tests/check-browser-v3.py` | 汇总断网浏览器自检、导出载体、字体加载与主应用 DOM 状态 |
 | `tests/browser-harness.html` | 浏览器内真实生成 PDF / DOCX / PNG 的验证载体，含本地字体像素签名 |
 | `tests/ui-defaults.html` | 在真实主应用中读取打开后的默认设置 |
@@ -100,6 +100,14 @@ Word 仍为原生可编辑 `w:tbl`，未改为图片。
 - 浏览器本地自动保存只写 `localStorage`，不清除脏状态；只有点击「保存项目」或按 `Ctrl+S` 导出 JSON，以及成功导入项目后才清空。
 - 刷新 / 关闭标签页时，若脏则调用浏览器原生 `beforeunload` 确认框；`tests/ui-defaults.html` 实测：刚打开 `false`、修改后 `true`、标记已保存后 `false`。
 
+### 十、第三轮审查修复（V7）
+- **字符统计修正**：`GZ.Text.count()` 排除段落换行，只统计 grapheme cluster；自动排版、指定位置文字、字数统计三条路径使用同一分割函数。实测家庭 / 肤色 / ZWJ Emoji、国旗、组合音标、中文标点均整体占一格。
+- **跨行合并点选修正**：行间空白通常不属于任何格子；若被跨行合并覆盖，点击该空白现在返回合并格根部，而不是 `null`。
+- **行间距全格式核对**：0 / 2 / 5 mm 三种值在 `geometry()`、`cellBox()`、`primitives()`、SVG、Canvas、PDF 矢量路径、DOCX 间隔行中坐标一致；自动纸张与溢出计算均包含行间距。
+- **新增网格外框**：`grid.framePadding`（默认 3 mm）在整张网格外画一圈边框，SVG / PNG / PDF 用独立 `frame` 绘图指令，DOCX 用 `w:pgBorders` 页面边框；对应照片样式的「逐行独立 + 行间留白 + 外框」效果。
+- **行间只保留外框竖线**：`grid.gapVertical`（默认 `true`）在行间空白带只延续最左 / 最右外框边界，格子内部竖线不穿过；关闭后行间不画竖线。SVG / Canvas 用 `vline` 指令，PDF 用 `m/l S` 路径，DOCX 在间隔行只给首 / 末单元格绘制左右边框。
+- 未做大规模重构；所有行为仍由同一份 `layout` 派生。
+
 ---
 
 ## 3. 自动化测试结果
@@ -107,13 +115,13 @@ Word 仍为原生可编辑 `w:tbl`，未改为图片。
 ```text
 node tests/node-selftest.js
 通过 44 / 44        （原有验收场景）
-V2 通过 61 / 61     （V2 + V3 + V4/V5 新增场景）
-合计 105 / 105，失败 0
+V2 通过 91 / 91     （V2 + V3 + V4/V5/V7 新增场景）
+合计 135 / 135，失败 0
 ```
 
 新增覆盖：横向超出、纵向超出、自动缩小、行列建议、导出阻断、Word 单元格内边距、Word 合并结构、Word 多页、Word 自定义字体与自动字号、矢量 PDF 指令、多页/自定义尺寸 PDF、ZWJ emoji、组合字符、国旗 emoji、中文标点、行间距与跨行合并、默认 13×14 与自动纸张、纸张随网格变化、方正字体 OOXML、默认设置与旧存档迁移、内置方正楷体简体、离线静态检查。
 
-浏览器内 `tests/selftest.html` 同样全绿：原 44 / 44，V2 59 / 59（两项依赖 `fs` 的静态扫描只在 Node 运行）。浏览器载体额外断言（Chrome 158，断网 `file://`）：无脚本错误、`Intl.Segmenter` 可用、溢出被阻断且修复后不溢出、localStorage 往返成功、生成 15 个导出文件；`localFontLoaded=true`、`fontApplied=true`（字体与回退字体像素签名不同）。`tests/ui-defaults.html` 实测主应用启动后的全部默认字段与截图可编辑项一致，并验证未提交离开提示三态（打开 / 修改 / 保存）。
+浏览器内 `tests/selftest.html` 同样全绿：原 44 / 44，V2 89 / 89（两项依赖 `fs` 的静态扫描只在 Node 运行）。浏览器载体额外断言（Chrome 158.0.8127.108 与 Edge 158.0.4370.61，断网 `file://`）：无脚本错误、`Intl.Segmenter` 可用、溢出被阻断且修复后不溢出、localStorage 往返成功、两种浏览器均生成 **27 个导出文件**；`localFontLoaded=true`、`fontApplied=true`（字体与回退字体像素签名不同）。`tests/ui-defaults.html` 实测主应用启动后的全部默认字段（含行间距 2 mm、外框留白 3 mm）、默认字体与未提交离开提示三态。
 
 ---
 
@@ -134,6 +142,8 @@ V2 通过 61 / 61     （V2 + V3 + V4/V5 新增场景）
 | `*.word.pdf` | Word COM 实际打开上述 DOCX 后另存 PDF：`font` / `note` / `merges` / `rowgap` 均为 1 页；渲染图与编辑器预览一致 |
 | `rowgap.png` / `rowgap.pdf` | 8 行 × 16 列、格高 8 mm、行间距 2 mm；目视确认每行独立、竖线不贯通，矢量 PDF 检出 128 条矢量路径 |
 | `rowgap.docx` / `rowgap-merge.docx` | Word COM 实测 1 页 1 表 15 行（8 数据行 + 7 间隔行）；含跨行合并版本仍为 1 页，合并格贯穿间隔区且无内部横线 |
+| `style-frame.png` / `.pdf` / `.docx` | 照片样式：13 行 × 14 列、行间距 2 mm、外框留白 3 mm、行间只保留外框竖线；PNG 与矢量 PDF 均为 182 个单元格框 + 1 个外框 + 24 条行间外框竖线（PDF 207 条路径）；Word COM 1 页 350 格，含 `w:pgBorders` 与间隔行首尾边框，另存 PDF 后外框、横线与外框竖线均与预览一致 |
+| `gap0.*` / `gap2.*` / `gap5.*` | 4×3 格、行间距 0 / 2 / 5 mm、行间只保留外框竖线；矢量 PDF 为 12 / 18 / 18 条路径；DOCX 分别 4 / 7 / 7 行，间隔行 0 / 3 / 3，页面高度 175.8 / 192.8 / 218.3 pt；关闭该选项后间隔行边框恢复为 nil |
 
 目视结论：矢量网格 PDF 与位图 PDF 在 1.4× 渲染下无可辨差异；Word 生成 PDF 的表格线、格宽、行高、文字居中与预览一致；合并格内部无多余线条。
 
