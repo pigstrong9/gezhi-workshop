@@ -24,7 +24,8 @@
     var p1 = L1.pages[0];
     check('T1 单页', L1.pages.length === 1, '页数=' + L1.pages.length);
     check('T1 标题逐格', row(p1, 0).slice(0, 4) === '李老师：', row(p1, 0).slice(0, 4));
-    check('T1 正文自动换行', p1.cells[2][8] === '您' && p1.cells[2][10] === '在' && row(p1, 3) === '在您的办公桌上了。', row(p1, 3));
+    check('T1 空行按回车保留', row(p1, 1) === '', '第2行="' + row(p1, 1) + '"');
+    check('T1 正文自动换行', row(p1, 2).indexOf('我来办公室还书') >= 0 && row(p1, 3).indexOf('在您的办公桌上了') >= 0, row(p1, 3));
     check('T1 中文标点保留', row(p1, 0).indexOf('：') >= 0 && row(p1, 2).indexOf('，') >= 0);
     check('T1 署名右下角', p1.cells[11][10] === '小' && p1.cells[11][11] === '明', row(p1, 11));
     check('T1 日期右下角', row(p1, 12) === '11月30日下午', row(p1, 12));
@@ -35,13 +36,22 @@
     }), '边框数=' + rects1 + '，期望=' + (d1.grid.rows * d1.grid.cols));
     check('T1 SVG 可渲染', GZ.Render.toSVG(L1, 0).indexOf('<svg') === 0);
 
+    /* 默认文档：首次打开是一张空白网格，且默认保留空行 */
+    var rawBackup = localStorage.getItem(GZ.STORAGE_KEY);
+    localStorage.removeItem(GZ.STORAGE_KEY);
+    var fresh = GZ.Store.load();
+    check('T1 首次打开为空白文档', fresh.content === '' && fresh.grid.rows === 13 && fresh.grid.cols === 14,
+      'content=' + JSON.stringify(fresh.content) + ' 网格=' + fresh.grid.rows + '×' + fresh.grid.cols);
+    check('T1 默认保留空行', fresh.layout.preserveBlankLines === true);
+    if (rawBackup !== null) localStorage.setItem(GZ.STORAGE_KEY, rawBackup);
+
     /* ---- 测试 2：连续动作描写 ---- */
     var d2 = GZ.newDoc('action');
     var L2 = GZ.Layout.build(d2);
     var p2 = L2.pages[0];
     check('T2 第一段', row(p2, 0).slice(0, 5) === '我放下书包', row(p2, 0).slice(0, 8));
-    check('T2 空行保留', row(p2, 2) === '', '第3行="' + row(p2, 2) + '"');
-    check('T2 第二段', row(p2, 3).slice(0, 6) === '老师拿起粉笔', row(p2, 3).slice(0, 8));
+    check('T2 段落空行保留', row(p2, 2) === '', '第3行="' + row(p2, 2).slice(0, 8) + '"');
+    check('T2 第二段', row(p2, 3).slice(0, 6) === '老师拿起粉笔' && row(p2, 3).indexOf('转过身写下生字') >= 0, row(p2, 3).slice(0, 8));
     check('T2 第三段', row(p2, 6).slice(0, 5) === '我推开窗户', row(p2, 6).slice(0, 8));
     check('T2 字节对应格', GZ.Layout.build(d2).stats.used > 40, '已用=' + L2.stats.used);
 
@@ -157,7 +167,38 @@
     ]));
     check('PDF 多页计数', multiPdf.indexOf('/Count 2') >= 0);
 
-    /* ---- 测试 11：本地存储往返 ---- */
+    /* ---- 测试 11：整行写满后的回车不多出空行 ---- */
+    var d11 = GZ.newDoc('blank');
+    d11.placements = [];
+    d11.grid.rows = 6; d11.grid.cols = 6; d11.grid.rowGap = 0;
+    d11.content = new Array(7).join('文') + '\n' + new Array(7).join('库') + '\n短句';
+    var p11 = GZ.Layout.build(d11).pages[0];
+    check('T11 满行段落不产生空行', row(p11, 0) === '文文文文文文' && row(p11, 1) === '库库库库库库' &&
+      row(p11, 2).slice(0, 2) === '短句', '第2行="' + row(p11, 1) + '" 第3行="' + row(p11, 2) + '"');
+
+    /* 满行 + 页末：换行不得多出空白页 */
+    var d11b = GZ.clone(d11);
+    d11b.grid.rows = 2;
+    d11b.content = new Array(7).join('文') + '\n尾';
+    var L11b = GZ.Layout.build(d11b);
+    check('T11 页末满行不产生空白页', L11b.pages.length === 1 && L11b.pages[0].cells[1][0] === '尾',
+      '页数=' + L11b.pages.length);
+
+    /* 段间距 / 保留空行仍然生效 */
+    var d11c = GZ.clone(d11);
+    d11c.content = '甲乙\n丙丁';
+    d11c.layout.paragraphSpacing = 1;
+    var p11c = GZ.Layout.build(d11c).pages[0];
+    check('T11 段间距 1 行仍保留空行', row(p11c, 0).slice(0, 2) === '甲乙' && row(p11c, 1) === '' &&
+      row(p11c, 2).slice(0, 2) === '丙丁', '第2行="' + row(p11c, 1) + '"');
+    var d11d = GZ.clone(d11);
+    d11d.content = '甲乙\n\n丙丁';
+    d11d.layout.preserveBlankLines = true;
+    var p11d = GZ.Layout.build(d11d).pages[0];
+    check('T11 保留空行仍生效', row(p11d, 0).slice(0, 2) === '甲乙' && row(p11d, 1) === '' &&
+      row(p11d, 2).slice(0, 2) === '丙丁', '第2行="' + row(p11d, 1) + '"');
+
+    /* ---- 测试 12：本地存储往返 ---- */
     var raw = localStorage.getItem(GZ.STORAGE_KEY);
     GZ.Store.save(d3);
     var loaded = GZ.Store.load();

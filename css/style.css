@@ -71,15 +71,27 @@
 }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+/* 关键：必须用 overflow: clip 而不是 hidden。
+ * hidden 只是不显示滚动条，盒子仍然是「可编程滚动容器」——点击左侧面板深处的开关时，
+ * 浏览器为了让控件聚焦可见，会把 html / body 一起滚动，整个应用被顶出视口，
+ * 而 hidden 又没有滚动条可以滚回来，表现就是「点任意开关后整页变成一片空白」。
+ * clip 让盒子彻底不再是滚动容器，focus / scrollIntoView 都无法移动它。
+ * 前面保留 hidden 作为旧浏览器的降级值（不支持 clip 时至少不出现滚动条）。 */
+html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; }
+/* body 必须是定位参照：否则浮层（tooltip / 下拉等 absolute 元素）以初始包含块定位，
+ * 逸出视口把 documentElement.scrollHeight 撑大，点击控件触发焦点滚动时整页被滚走露出空白。 */
 body {
+  position: relative;
   font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   font-size: 13px;
   color: var(--foreground);
   background: var(--background);
   display: flex;
   flex-direction: column;
+  /* 这里同样必须 clip：body 内部存在溢出（绝对定位浮层等），
+   * 只要它是可滚动容器，点击开关时的焦点滚动就能把整个应用滚出视口。 */
   overflow: hidden;
+  overflow: clip;
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font-family: inherit; font-size: inherit; }
@@ -230,7 +242,9 @@ a.button { display: inline-flex; text-decoration: none; }
 }
 .panel { min-width: 0; min-height: 0; }
 .left, .right { background: var(--surface); overflow-y: auto; }
+/* 面板滚到尽头后不把滚动事件透传给 html，避免整页被一起滚走、露出空白。 */
 .left, .right, .pages, .modal__body {
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(31, 37, 44, .18) transparent;
 }

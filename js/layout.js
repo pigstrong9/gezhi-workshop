@@ -276,8 +276,14 @@
       if (pos.c >= cols) { pos.c = 0; pos.r++; }
       if (pos.r >= rows) { pos.r = 0; pos.p++; ensurePage(pos.p); }
     }
-    function jumpRow(pos, extra) {
-      pos.r += 1 + (extra || 0);
+    /* 换行（段落结束 / 手动回车）。pos.lineFull 表示上一次写入恰好占满最后一列：
+     * 此时 advance() 已经把光标换到下一行行首，若再无条件 +1 行就会多出一条空行。
+     * 只有当光标仍停在本行中间时，才需要真正下移一行；extra 是额外段间距。 */
+    function lineBreak(pos, extra) {
+      var gapRows = Math.max(0, Math.round(extra || 0));
+      if (!pos.lineFull) pos.r += 1;
+      pos.lineFull = false;
+      pos.r += gapRows;
       pos.c = 0;
       while (pos.r >= rows) { pos.r -= rows; pos.p++; ensurePage(pos.p); }
     }
@@ -322,9 +328,11 @@
       var pos = { p: pi, r: r, c: c };
       nextSlot(pos);
       GZ.Text.segment(text).forEach(function (ch) {
-        if (ch === '\n') { jumpRow(pos, 0); nextSlot(pos); return; }
+        if (ch === '\n') { lineBreak(pos, 0); nextSlot(pos); return; }
         writeChar(pos, ch);
         advance(pos);
+        /* 只有本次写入自身把光标顶到行首，才算「整行已写满」 */
+        pos.lineFull = pos.c === 0;
         nextSlot(pos);
       });
     });
@@ -354,7 +362,7 @@
       nextSlot(pos);
       paras.forEach(function (para, idx) {
         if (idx > 0) {
-          jumpRow(pos, doc.layout.paragraphSpacing || 0);
+          lineBreak(pos, doc.layout.paragraphSpacing || 0);
           nextSlot(pos);
         }
         GZ.Text.segment(para).forEach(function (ch) {
@@ -362,6 +370,8 @@
           if (ch === ' ' && doc.text.spaceMode === 'gap') return;
           writeChar(pos, ch);
           advance(pos);
+          /* 记录本次写入是否正好填满整行，供下一段的换行判断使用 */
+          pos.lineFull = pos.c === 0;
           nextSlot(pos);
         });
       });

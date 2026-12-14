@@ -102,7 +102,11 @@
         mode: 'auto',
         paragraphSpacing: 0,
         centerGrid: true,
-        preserveBlankLines: true
+        /* 默认保留空行：用户在正文里连敲两次回车，网格上就真的空一行。 */
+        preserveBlankLines: true,
+        /* 一次性迁移标记：确保「回车=换行、不空行」的默认值只升级一次，
+         * 之后用户手动调整的段落间距 / 空行设置不再被覆盖。 */
+        spacingV4: true
       },
       content: '',
       merges: [],
@@ -201,6 +205,14 @@
         });
       }
     });
+    /* 段落排版定版：回车=换行；空行按「保留空行」开关决定是否占行。
+     * spacingV4 只负责把历史遗留的段间距归零；
+     * blankLinesV1 负责把「保留空行」默认值从未保留切到保留（只升级一次，
+     * 之后用户自己关掉不再被覆盖）。标记名不复用，避免中间态误判。 */
+    var ol = raw.layout || {};
+    if (ol.spacingV4 !== true) d.layout.paragraphSpacing = 0;
+    if (ol.blankLinesV1 !== true) d.layout.preserveBlankLines = true;
+    d.layout.blankLinesV1 = true;
     /* 旧版本本地存档若仍是「14 行×13 列、行间距 0、边距 18、A4」，
      * 升级时套用本版默认设置；用户自行改过的值保持不变。 */
     if (rawVersion && rawVersion !== currentVersion) {

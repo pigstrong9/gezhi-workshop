@@ -27,7 +27,8 @@
       } catch (e) {
         console.warn('本地存储读取失败', e);
       }
-      return GZ.newDoc('note');
+      /* 首次打开（无本地存档）给一张空白网格，不再塞「留言条」示例内容 */
+      return GZ.newDoc('blank');
     },
 
     save: function (doc) {

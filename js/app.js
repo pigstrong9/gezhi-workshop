@@ -240,6 +240,8 @@
       sel.appendChild(o);
     });
     if (previous) sel.value = previous;
+    /* 模板下拉默认停在「空白矩形格」：新建 / 首次打开都是干净的空网格 */
+    else sel.value = 'builtin:blank';
   }
 
   /* 自动纸张：宽高只读展示，随网格 / 页边距实时更新 */
@@ -828,8 +830,30 @@
     }).catch(function () {});
   }
 
+  /* 应用外壳必须永远贴住视口：点击面板深处的开关时，浏览器会为了让控件聚焦可见
+   * 连带滚动 html / body，整个工作区被顶出视口 → 界面变成一片底色空白。
+   * CSS 已用 overflow: clip 阻断，这里再兜一层：不支持 clip 的旧浏览器上
+   * 一旦检测到文档被滚动，立刻归零。只处理文档本身，不动面板内部滚动。 */
+  function lockPageScroll() {
+    function reset() {
+      var doc = document.scrollingElement || document.documentElement;
+      if (doc && (doc.scrollTop || doc.scrollLeft)) { doc.scrollTop = 0; doc.scrollLeft = 0; }
+      if (document.body && (document.body.scrollTop || document.body.scrollLeft)) {
+        document.body.scrollTop = 0;
+        document.body.scrollLeft = 0;
+      }
+    }
+    window.addEventListener('scroll', function (e) {
+      var t = e.target;
+      if (t === document || t === document.body || t === document.documentElement) reset();
+    }, true);
+    window.addEventListener('focusin', function () { setTimeout(reset, 0); }, true);
+    reset();
+  }
+
   /* ---------------- 启动 ---------------- */
   function boot() {
+    lockPageScroll();
     state.doc = GZ.Store.load();
     if (!state.doc.overrides) state.doc.overrides = {};
     markSaved();
