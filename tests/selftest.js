@@ -184,6 +184,15 @@
     check('T11 页末满行不产生空白页', L11b.pages.length === 1 && L11b.pages[0].cells[1][0] === '尾',
       '页数=' + L11b.pages.length);
 
+    /* 满行 + 段间距：只按段间距空行，不能因满行再叠一行 */
+    var d11e = GZ.clone(d11);
+    d11e.content = new Array(7).join('文') + '\n库';
+    d11e.layout.paragraphSpacing = 1;
+    var p11e = GZ.Layout.build(d11e).pages[0];
+    check('T11 满行 + 段间距只空一行', row(p11e, 0) === '文文文文文文' && row(p11e, 1) === '' &&
+      row(p11e, 2).slice(0, 1) === '库' && row(p11e, 3) === '',
+      '第2行="' + row(p11e, 1) + '" 第3行="' + row(p11e, 2) + '"');
+
     /* 段间距 / 保留空行仍然生效 */
     var d11c = GZ.clone(d11);
     d11c.content = '甲乙\n丙丁';
