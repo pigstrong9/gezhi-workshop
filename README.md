@@ -65,6 +65,16 @@ gezhi-workshop/
   ```
   脚本会把 `node_modules/@heroui/styles/dist/heroui.min.css` 复制到 `vendor/heroui/`。运行应用本身不需要安装依赖、不需要构建，双击 `index.html` 即可。
 
+### 手机 / 窄屏适配（≤880px）
+
+- 布局遵循 HeroUI v3 移动优先规范：断点、间距（`--spacing: .25rem`）、字号（`--text-sm` / `--text-base`）与控件高度都取 HeroUI token，移动端控件默认为 36–40px 高、输入框 `--text-base`（16px，避免 iOS 聚焦自动放大）。
+- 窗口宽度 ≤ 880px（手机、竖屏平板）时切换为「单面板 + 底部导航」应用壳：**编辑 / 预览 / 设置** 三个面板各占满视口并在面板内部滚动，页面本身不滚动，避免桌面三栏硬挤。
+- 底部导航使用 HeroUI **Tabs 组件类**（`.tabs` / `.tabs__list-container` / `.tabs__list` / `.tabs__tab`，`role="tablist"` / `role="tab"` / `aria-controls` / `data-selected` / roving `tabindex`），与桌面模式切换共用同一套 Tabs 集成层 token（`--default` 容器、`--surface` 选中态、`--surface-shadow`），并支持左右方向键切换；仅把触控高度放大到 `11 × spacing = 44px`。
+- 顶栏压成两行：项目名一行，操作按钮单行横向滑动；手机横屏（高度 ≤ 480px）时进一步压成单行顶栏与横向底部导航。
+- 预览纸张初始按屏幕宽度自动「适应宽度」（手机竖屏约 60%，平板约 120%），旋转屏幕或切回预览 Tab 会重新适配；手动缩放后不再自动改动，点「适应宽度」恢复。
+- 触控优化：字号与控件尺寸按 HeroUI 移动规格（模式 Tabs `8×spacing=32px` 高 / `20×spacing=80px` 宽 / 14px；sm 按钮 36px；默认按钮与输入框 40px）；预览模式点击格子改用宽浮层输入条；触屏设备无 Ctrl 键，「框选合并」改为依次点击起点格、终点格即可框选。
+- 支持刘海 / 底部手势安全区（`viewport-fit=cover` + `env(safe-area-inset-*)`）。桌面（> 880px）布局与导出逻辑不受影响。
+
 ---
 
 ## 二、功能与用法

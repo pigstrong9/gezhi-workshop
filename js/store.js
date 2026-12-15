@@ -60,8 +60,10 @@
 
     exportJSON: function (doc) {
       var payload = JSON.stringify(doc, null, 2);
+      /* 与 export.js 的 safeName 保持一致：项目名可能含路径分隔符或非法字符 */
+      var name = String(doc.name || '格纸工坊项目').replace(/[\\/:*?"<>|]/g, '_');
       saveBlob(new Blob([payload], { type: 'application/json;charset=utf-8' }),
-        (doc.name || '格纸工坊项目') + '.gezhi.json');
+        name + '.gezhi.json');
     },
 
     importJSON: function (file, cb) {

@@ -19,7 +19,8 @@
       var cs = function (sel, prop) { return getComputedStyle(q(sel))[prop]; };
 
       var sheets = Array.prototype.map.call(d.styleSheets, function (s) {
-        return s.href ? s.href.split('/').slice(-2).join('/') : '(inline)';
+        /* 去掉 ?v= 版本查询串，只比较路径，避免每次递增版本号都误报 */
+        return s.href ? s.href.split('?')[0].split('/').slice(-2).join('/') : '(inline)';
       });
       check('HeroUI 样式已本地加载', sheets.indexOf('heroui/heroui.min.css') >= 0, sheets);
       check('项目样式已加载', sheets.indexOf('css/style.css') >= 0);

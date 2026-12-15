@@ -524,6 +524,78 @@
         (svg.match(/pointer-events="all"/g) || []).length === d.grid.rows * d.grid.cols;
     })());
 
+    /* ---- 二轮审查修复：合并跨行不跳行 / overrides 上限 / 颜色校验 / 重叠合并 ---- */
+    check('合并格跨行时段落不跳行', (function () {
+      var d = GZ.newDoc('blank');
+      d.grid.rows = 5; d.grid.cols = 5; d.grid.rowGap = 0;
+      d.page.size = 'custom'; d.page.width = 100; d.page.height = 100;
+      d.content = 'abcd\nefgh';
+      d.merges = [{ page: 0, r1: 0, c1: 3, r2: 1, c2: 4 }];
+      var p = GZ.Layout.build(d).pages[0];
+      /* 第 1 段写到 0..3 列，行尾合并格跨到第 2 行：第 2 段紧接第 2 行剩余格，
+       * 不能因合并格跳过而额外空出一整行 */
+      return p.cells[1][0] === 'e' && p.cells[1][1] === 'f' && p.cells[1][2] === 'g' &&
+        p.cells[2][0] === 'h' && !p.cells[1][4];
+    })());
+
+    check('overrides 页码越界被过滤且 build 兜底限页', (function () {
+      var n = GZ.normalizeDoc({ overrides: {
+        '0:0:0': 'ok', '9999:0:0': 'bad', 'x:y:z': 'bad2', '2:0:0': 'ok2'
+      } });
+      var keys = Object.keys(n.overrides).sort().join(',');
+      var d = GZ.newDoc('blank');
+      d.overrides = { '9999:0:0': 'a' };
+      var L = GZ.Layout.build(d);
+      return keys === '0:0:0,2:0:0' && L.pages.length === 201;
+    })());
+
+    check('越界字号/线宽/页边距导入被钳制', (function () {
+      var n = GZ.normalizeDoc({
+        text: { fontSize: 999 },
+        grid: { lineWidth: 99 },
+        layout: { spacingV4: true, paragraphSpacing: -5 },
+        page: { marginLeft: 999, width: 9999 }
+      });
+      return n.text.fontSize === 36 && n.grid.lineWidth === 2 &&
+        n.layout.paragraphSpacing === 0 && n.page.marginLeft === 100 && n.page.width === 600;
+    })());
+
+    check('非法颜色导入时回退默认值', (function () {
+      var n = GZ.normalizeDoc({
+        page: { bg: '#abc' },
+        grid: { lineColor: '#fff" /><w:evil/>' },
+        text: { color: 123 }
+      });
+      return n.page.bg === '#ffffff' && n.grid.lineColor === '#9099a3' && n.text.color === '#111111';
+    })());
+
+    check('手改颜色不注入 DOCX XML 且 PDF 无 NaN', (function () {
+      var d = GZ.newDoc('blank');
+      d.grid.lineColor = '#fff" /><w:evil/>';
+      d.text.color = 'red';
+      d.content = '字';
+      var L = GZ.Layout.build(d);
+      var xml = decode(GZ.Export.buildDOCX(d, L));
+      var pdf = new TextDecoder('latin1').decode(
+        GZ.Export.buildPDFBytes(d, L, 72, { mode: 'vector-grid' }));
+      return xml.indexOf('evil') < 0 && pdf.indexOf('NaN') < 0 &&
+        xml.indexOf('w:color w:val="000000"') >= 0;
+    })());
+
+    check('重叠合并只保留先到的一块', (function () {
+      var d = GZ.newDoc('blank');
+      d.grid.rows = 3; d.grid.cols = 5; d.grid.rowGap = 0;
+      d.merges = [
+        { page: 0, r1: 0, c1: 0, r2: 0, c2: 1 },
+        { page: 0, r1: 0, c1: 1, r2: 0, c2: 2 }
+      ];
+      var L = GZ.Layout.build(d), p = L.pages[0];
+      var xml = decode(GZ.Export.buildDOCX(d, L));
+      var spans = (xml.match(/<w:gridSpan w:val="\d+"\/>/g) || []).join(',');
+      return p.owner[0][1].c1 === 0 && p.owner[0][1].c2 === 1 && !p.owner[0][2] &&
+        spans === '<w:gridSpan w:val="2"/>';
+    })());
+
     /* ---- 离线静态检查 ---- */
     if (fs && path) {
       var root = path.join(__dirname, '..');

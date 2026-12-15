@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>格纸工坊 · 审查修复 UI 验证</title></head>
+<body>
+<pre id="result">PENDING</pre>
+<iframe id="app" src="../index.html" style="width:900px;height:600px"></iframe>
+<iframe id="narrow" src="../index.html" style="width:760px;height:500px"></iframe>
+<script>
+(function () {
+  var checks = [];
+  function check(name, cond, detail) {
+    checks.push({ name: name, ok: !!cond, detail: detail == null ? '' : detail });
+  }
+  function finish() {
+    var pass = checks.filter(function (c) { return c.ok; }).length;
+    document.getElementById('result').textContent = JSON.stringify({
+      pass: pass, total: checks.length, ok: pass === checks.length, checks: checks
+    });
+  }
+  var appReady = false, narrowReady = false;
+  function maybeRun() { if (appReady && narrowReady) setTimeout(run, 60); }
+  document.getElementById('app').addEventListener('load', function () { appReady = true; maybeRun(); });
+  document.getElementById('narrow').addEventListener('load', function () { narrowReady = true; maybeRun(); });
+
+  function run() {
+    var f = document.getElementById('app'), win = f.contentWindow, d = f.contentDocument;
+    var nf = document.getElementById('narrow'), nwin = nf.contentWindow, nd = nf.contentDocument;
+    var app = win.GZ.app;
+    var napp = nwin.GZ.app;
+    try {
+      /* ---- 1. 预览编辑：点开不改不固定；改了才写 override ---- */
+      var ta = d.getElementById('contentInput');
+      ta.value = '甲乙丙';
+      ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+      d.getElementById('modePreview').click();
+      var rect = d.querySelector('.paper svg rect[data-r="0"][data-c="0"]');
+      rect.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      check('点击格子打开编辑器', !d.getElementById('cellEditor').hidden);
+      d.getElementById('cellInput').blur();
+      setTimeout(function () {
+        check('未修改失焦不固定格子',
+          Object.keys(app.doc.overrides).length === 0, JSON.stringify(app.doc.overrides));
+
+        var rect2 = d.querySelector('.paper svg rect[data-r="0"][data-c="1"]');
+        rect2.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+        var input = d.getElementById('cellInput');
+        input.value = '改';
+        input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        check('修改后回车写入 override', app.doc.overrides['0:0:1'] === '改',
+          JSON.stringify(app.doc.overrides));
+
+        /* ---- 2. 页数变少后 currentPage 自动钳回 ---- */
+        ta.value = new Array(260).join('文');
+        ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+        var page2 = d.querySelector('.page-wrap[data-page="1"] rect[data-r="0"][data-c="0"]');
+        if (page2) page2.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+        check('多页时点第 2 页记录当前页', app.currentPage === 1, String(app.currentPage));
+        d.getElementById('cellInput').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        ta.value = '短';
+        ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+        check('页数减少后当前页不越界', app.currentPage === 0 && app.layout.pages.length === 1,
+          'currentPage=' + app.currentPage + ' pages=' + app.layout.pages.length);
+
+        /* ---- 3. 自动保存失败时状态与提示不能显示成功 ---- */
+        var origSave = win.GZ.Store.save;
+        win.GZ.Store.save = function () { return false; };
+        ta.value = '触发保存';
+        ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+        var st = d.getElementById('saveStatus').textContent;
+        check('自动保存失败有明确提示', st.indexOf('自动保存失败') >= 0, st);
+        win.GZ.Store.save = origSave;
+        ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+        check('保存恢复正常后状态恢复', d.getElementById('saveStatus').textContent === '已自动保存',
+          d.getElementById('saveStatus').textContent);
+
+        /* ---- 4. 数值输入超限回写 ---- */
+        var rowsEl = d.getElementById('rows');
+        rowsEl.value = '999';
+        rowsEl.dispatchEvent(new win.Event('input', { bubbles: true }));
+        check('行数超限后输入框回写', app.doc.grid.rows === 100 && rowsEl.value === '100',
+          rowsEl.value);
+        rowsEl.value = '13';
+        rowsEl.dispatchEvent(new win.Event('input', { bubbles: true }));
+
+        var gapEl = d.getElementById('rowGap');
+        gapEl.value = '99';
+        gapEl.dispatchEvent(new win.Event('input', { bubbles: true }));
+        check('行间距超限后输入框回写', app.doc.grid.rowGap === 20 && gapEl.value === '20',
+          gapEl.value);
+        gapEl.value = '2';
+        gapEl.dispatchEvent(new win.Event('input', { bubbles: true }));
+
+        /* ---- 5. 指定位置行列钳制且 toast 与实际一致 ---- */
+        d.getElementById('placeText').value = '署名';
+        d.getElementById('placeRow').value = '-5';
+        d.getElementById('placeCol').value = '999';
+        d.getElementById('placeBtn').click();
+        var last = app.doc.placements[app.doc.placements.length - 1];
+        var toastText = d.getElementById('toast').textContent;
+        check('放置行列被钳制并回写',
+          last && last.row === 0 && last.col === app.doc.grid.cols - 1 &&
+          d.getElementById('placeRow').value === '1' &&
+          d.getElementById('placeCol').value === String(app.doc.grid.cols) &&
+          toastText.indexOf('1 行 ' + app.doc.grid.cols + ' 列') >= 0,
+          toastText);
+
+        /* ---- 6. 窄屏（≤880px）：底部 Tab 单面板应用壳 + 自动适配宽度 + 触控尺寸 ---- */
+        check('桌面视口隐藏底部 Tab', win.getComputedStyle(d.getElementById('mobileTabs')).display === 'none');
+        check('桌面三栏布局保持',
+          win.getComputedStyle(d.querySelector('.left')).display === 'block' &&
+          win.getComputedStyle(d.querySelector('.right')).display === 'flex');
+
+        var nav = nd.getElementById('mobileTabs');
+        var nws = nd.querySelector('.workspace');
+        check('窄屏显示底部 Tab 且默认进入编辑面板',
+          !!nav && nwin.getComputedStyle(nav).display === 'block' &&
+          nws.getAttribute('data-mobile-panel') === 'edit' &&
+          nwin.getComputedStyle(nd.querySelector('.right')).display === 'flex' &&
+          nwin.getComputedStyle(nd.querySelector('.left')).display === 'none',
+          nws.getAttribute('data-mobile-panel'));
+        var mtEdit = nd.getElementById('mtEdit'), mtPrev = nd.getElementById('mtPreview');
+        check('底部导航使用 HeroUI Tabs 组件类与 ARIA',
+          !!nd.querySelector('#mobileTabs .gz-mobile-tabs .tabs__list-container .tabs__list') &&
+          mtEdit.classList.contains('tabs__tab') && mtEdit.getAttribute('role') === 'tab' &&
+          mtEdit.getAttribute('aria-controls') === 'panelEdit' &&
+          mtEdit.getAttribute('aria-selected') === 'true' &&
+          mtPrev.classList.contains('tabs__tab') && mtPrev.getAttribute('aria-selected') === 'false' &&
+          mtPrev.tabIndex === -1 && mtPrev.getAttribute('aria-controls') === 'panelPreview');
+        check('底部 Tab 采用 HeroUI 间距栅格高度 44px',
+          Math.round(mtEdit.getBoundingClientRect().height) === 44 &&
+          nwin.getComputedStyle(mtEdit).fontSize === '12px',
+          Math.round(mtEdit.getBoundingClientRect().height) + 'px ' +
+            nwin.getComputedStyle(mtEdit).fontSize);
+        check('窄屏页面本身不滚动（应用壳 clip）',
+          nwin.getComputedStyle(nd.documentElement).overflowY === 'clip' &&
+          nwin.getComputedStyle(nd.body).overflowY === 'clip');
+        check('窄屏顶栏操作区单行横向滚动',
+          nwin.getComputedStyle(nd.querySelector('.topbar-actions')).flexWrap === 'nowrap' &&
+          nwin.getComputedStyle(nd.querySelector('.topbar-actions')).overflowX === 'auto');
+        check('窄屏正文输入 16px 且面板可滚动',
+          nwin.getComputedStyle(nd.getElementById('contentInput')).fontSize === '16px' &&
+          nwin.getComputedStyle(nd.querySelector('.right')).overflowY === 'auto');
+
+        nd.querySelector('#mobileTabs button[data-panel="preview"]').click();
+        var svg = nd.querySelector('.paper svg');
+        check('切到预览面板',
+          nws.getAttribute('data-mobile-panel') === 'preview' &&
+          nwin.getComputedStyle(nd.querySelector('.center')).display === 'flex' &&
+          nwin.getComputedStyle(nd.querySelector('.right')).display === 'none');
+        check('Tab 切换同步 aria-selected 与 roving tabindex',
+          mtPrev.getAttribute('aria-selected') === 'true' &&
+          mtPrev.getAttribute('data-selected') === 'true' && mtPrev.tabIndex === 0 &&
+          mtEdit.getAttribute('aria-selected') === 'false' && mtEdit.tabIndex === -1);
+        var modeTab = nd.getElementById('modeText');
+        check('移动端模式 Tabs 采用 HeroUI 默认尺寸（32px / 80px / 14px）',
+          Math.round(modeTab.getBoundingClientRect().height) === 32 &&
+          Math.round(parseFloat(nwin.getComputedStyle(modeTab).minWidth)) === 80 &&
+          nwin.getComputedStyle(modeTab).fontSize === '14px',
+          Math.round(modeTab.getBoundingClientRect().height) + 'px / ' +
+            nwin.getComputedStyle(modeTab).minWidth + ' / ' +
+            nwin.getComputedStyle(modeTab).fontSize);
+        check('窄屏预览纸张按宽度自适应不横向超出',
+          !!svg && svg.getBoundingClientRect().width <= nd.getElementById('pages').clientWidth + 1 &&
+          napp.zoomTouched === false,
+          'zoom=' + napp.zoom + '% svgW=' + (svg ? Math.round(svg.getBoundingClientRect().width) : 0) +
+            ' boxW=' + nd.getElementById('pages').clientWidth);
+
+        nd.getElementById('modePreview').click();
+        var firstCell = nd.querySelector('.paper svg rect[data-r="0"][data-c="0"]');
+        firstCell.dispatchEvent(new nwin.MouseEvent('click', { bubbles: true }));
+        var ned = nd.getElementById('cellEditor');
+        var ninput = nd.getElementById('cellInput');
+        check('窄屏格子编辑框为宽浮层且字号防缩放',
+          !ned.hidden && parseFloat(ned.style.width) >= 200 && parseFloat(ned.style.width) <= 300 &&
+          nwin.getComputedStyle(ninput).fontSize === '20px',
+          ned.style.width + ' / ' + nwin.getComputedStyle(ninput).fontSize);
+        ninput.value = '测';
+        ninput.dispatchEvent(new nwin.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        check('窄屏浮层编辑写入 override', napp.doc.overrides['0:0:0'] === '测',
+          JSON.stringify(napp.doc.overrides));
+
+        nd.querySelector('#mobileTabs button[data-panel="settings"]').click();
+        var left = nd.querySelector('.left');
+        check('切到设置面板',
+          nws.getAttribute('data-mobile-panel') === 'settings' &&
+          nwin.getComputedStyle(left).display === 'block' &&
+          nwin.getComputedStyle(nd.querySelector('.center')).display === 'none');
+        var rowsInput = nd.getElementById('rows');
+        check('窄屏设置输入框为触控尺寸（≥40px / 16px）',
+          rowsInput.getBoundingClientRect().height >= 40 &&
+          nwin.getComputedStyle(rowsInput).fontSize === '16px',
+          Math.round(rowsInput.getBoundingClientRect().height) + 'px ' +
+            nwin.getComputedStyle(rowsInput).fontSize);
+        left.scrollTop = 80;
+        nd.dispatchEvent(new nwin.Event('scroll', { bubbles: true }));
+        check('窄屏面板内部滚动不被页面锁归零',
+          left.scrollTop > 0 && nwin.getComputedStyle(left).overflowY === 'auto',
+          'scrollTop=' + left.scrollTop);
+
+        nd.querySelector('#mobileTabs button[data-panel="edit"]').click();
+        check('切回编辑面板', nws.getAttribute('data-mobile-panel') === 'edit' &&
+          nwin.getComputedStyle(nd.querySelector('.right')).display === 'flex');
+        mtEdit.focus();
+        mtEdit.dispatchEvent(new nwin.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        check('底部 Tabs 支持左右方向键切换（HeroUI Tabs 键盘规范）',
+          nws.getAttribute('data-mobile-panel') === 'preview' &&
+          nd.activeElement === mtPrev && mtPrev.getAttribute('aria-selected') === 'true');
+        check('桌面壳仍为不可滚动 clip',
+          win.getComputedStyle(d.documentElement).overflowY === 'clip',
+          win.getComputedStyle(d.documentElement).overflowY);
+
+        finish();
+      }, 40);
+    } catch (e) {
+      check('测试执行异常', false, e.message + '\n' + e.stack);
+      finish();
+    }
+  }
+})();
+</script>
+</body>
+</html>

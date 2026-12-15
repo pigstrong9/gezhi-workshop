@@ -47,8 +47,9 @@
 
   /* ------------------------------ PDF ------------------------------ */
   function pdfColor(hex) {
-    var h = String(hex || '#000000').replace('#', '');
-    if (h.length !== 6) return '0 0 0';
+    var h = String(hex || '').replace('#', '');
+    /* 非 6 位十六进制颜色会让内容流出现 NaN 指令，校验失败时回退黑色 */
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return '0 0 0';
     return [0, 2, 4].map(function (i) {
       return (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(4);
     }).join(' ');
@@ -156,7 +157,13 @@
   /* ------------------------------ DOCX ------------------------------ */
   function twips(mm) { return Math.round(mm / 25.4 * 1440); }
   function lineSz(mm) { return Math.max(2, Math.round(mm * 72 / 25.4 * 8)); }
-  function hex(c) { return String(c || '#000000').replace('#', '').toUpperCase(); }
+  /* 颜色写入 OOXML 的 w:val 属性；白名单校验防止畸形字符串闭合属性注入 XML */
+  function hex(c) {
+    var s = String(c || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.slice(1).toUpperCase();
+    if (/^[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
+    return '000000';
+  }
   function docFont(t) {
     var font = GZ.FONTS.filter(function (f) { return f.value === t.fontFamily; })[0];
     return font ? font.docx : (t.fontFamily || 'SimSun');
@@ -390,10 +397,16 @@
     assertExportable(doc, layout, opts);
     var dpi = opts.dpi || doc.export.dpi || 300;
     var scope = opts.scope || doc.export.pngScope || 'all';
-    var indices = scope === 'current' ? [opts.currentPage || 0]
+    var lastPage = layout.pages.length - 1;
+    function validIndex(i) {
+      i = Math.floor(Number(i) || 0);
+      return Math.max(0, Math.min(lastPage, i));
+    }
+    /* 当前页索引可能因页数变少而越界，统一钳制到有效页范围 */
+    var indices = scope === 'current' ? [validIndex(opts.currentPage)]
       : layout.pages.map(function (_, i) { return i; });
     for (var k = 0; k < indices.length; k++) {
-      var i = indices[k];
+      var i = validIndex(indices[k]);
       var canvas = document.createElement('canvas');
       GZ.Render.drawPageToCanvas(layout, i, canvas, dpi);
       var blob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); });

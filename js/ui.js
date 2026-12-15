@@ -202,8 +202,12 @@
   }
 
   /* ---------------- Tabs ---------------- */
+  /* HeroUI Tabs 组件类同时用于桌面模式切换（.gz-mode-tabs）与移动端底部
+   * 视图切换（.gz-mobile-tabs），这里统一同步 ARIA 状态与键盘左右键切换。 */
+  var TABS_SELECTOR = '.gz-mode-tabs .tabs__tab, .gz-mobile-tabs .tabs__tab';
+  var TABS_LISTS = '.gz-mode-tabs, .gz-mobile-tabs';
   function syncTabs() {
-    var tabs = document.querySelectorAll('.gz-mode-tabs .tabs__tab');
+    var tabs = document.querySelectorAll(TABS_SELECTOR);
     Array.prototype.forEach.call(tabs, function (tab) {
       var selected = tab.classList.contains('active') || tab.getAttribute('aria-selected') === 'true';
       tab.setAttribute('aria-selected', selected ? 'true' : 'false');
@@ -213,17 +217,17 @@
   }
 
   function initTabs() {
-    var list = document.querySelector('.gz-mode-tabs');
-    if (!list) return;
-    list.addEventListener('keydown', function (e) {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      var tabs = Array.prototype.slice.call(list.querySelectorAll('.tabs__tab'));
-      var index = tabs.indexOf(document.activeElement);
-      if (index < 0) return;
-      e.preventDefault();
-      var next = tabs[(index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-      next.focus();
-      next.click();
+    Array.prototype.forEach.call(document.querySelectorAll(TABS_LISTS), function (list) {
+      list.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        var tabs = Array.prototype.slice.call(list.querySelectorAll('.tabs__tab'));
+        var index = tabs.indexOf(document.activeElement);
+        if (index < 0) return;
+        e.preventDefault();
+        var next = tabs[(index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
+      });
     });
   }
 

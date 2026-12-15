@@ -26,8 +26,15 @@
    * 进入 Layout.build() 后生成百万级单元格并阻塞主线程。 */
   var INPUT_LIMITS = {
     rows: [1, 100], cols: [1, 100], cellW: [2, 50], cellH: [2, 50],
-    rowHeight: [2, 100], colWidth: [2, 100], placementPage: [0, 200]
+    rowHeight: [2, 100], colWidth: [2, 100], placementPage: [0, 200],
+    rowGap: [0, 20], framePadding: [0, 20],
+    fontSize: [6, 36], lineWidth: [0.05, 2], margin: [0, 100],
+    pageSize: [50, 600], paragraphSpacing: [0, 10]
   };
+  /* 颜色只接受标准 #rrggbb：颜色会被拼进 SVG 属性、PDF 指令与 OOXML 的
+   * w:color 值，任意字符串可能破坏文档结构，导入时统一白名单校验。 */
+  var HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+  GZ.isHexColor = function (v) { return typeof v === 'string' && HEX_COLOR.test(v); };
   GZ.limitInput = function (name, v) {
     var r = INPUT_LIMITS[name];
     if (!r) return v;
@@ -176,7 +183,9 @@
       });
     });
     if (Array.isArray(raw.merges)) d.merges = raw.merges.filter(function (m) {
-      return m && [m.page, m.r1, m.c1, m.r2, m.c2].every(function (v) { return typeof v === 'number'; });
+      return m && [m.page, m.r1, m.c1, m.r2, m.c2].every(function (v) {
+        return typeof v === 'number' && isFinite(v);
+      });
     });
     if (Array.isArray(raw.placements)) d.placements = raw.placements.filter(function (p) {
       return p && typeof p === 'object' && typeof p.text === 'string';
@@ -191,7 +200,12 @@
       };
     });
     if (raw.overrides && typeof raw.overrides === 'object') {
+      /* key 必须是 "页:行:列" 纯数字且页号不超过 placement 的同一上限，
+       * 否则一个 { "9999:0:0": "a" } 就足以让 build 生成上万页并卡死渲染。 */
       Object.keys(raw.overrides).forEach(function (k) {
+        var parts = /^(\d+):(\d+):(\d+)$/.exec(k);
+        if (!parts) return;
+        if (Number(parts[1]) > INPUT_LIMITS.placementPage[1]) return;
         if (typeof raw.overrides[k] === 'string') d.overrides[k] = raw.overrides[k];
       });
     }
@@ -230,10 +244,21 @@
         (rawVersion && rawVersion !== currentVersion && d.text.fontFamily === 'SimSun')) {
       d.text.fontFamily = '方正楷体简体';
     }
+    if (!GZ.isHexColor(d.page.bg)) d.page.bg = '#ffffff';
+    if (!GZ.isHexColor(d.grid.lineColor)) d.grid.lineColor = '#9099a3';
+    if (!GZ.isHexColor(d.text.color)) d.text.color = '#111111';
     d.grid.rows = GZ.limitInput('rows', d.grid.rows);
     d.grid.cols = GZ.limitInput('cols', d.grid.cols);
     d.grid.cellW = GZ.limitInput('cellW', d.grid.cellW);
     d.grid.cellH = GZ.limitInput('cellH', d.grid.cellH);
+    d.grid.lineWidth = GZ.limitInput('lineWidth', d.grid.lineWidth);
+    d.text.fontSize = GZ.limitInput('fontSize', d.text.fontSize);
+    d.layout.paragraphSpacing = GZ.limitInput('paragraphSpacing', d.layout.paragraphSpacing);
+    d.page.width = GZ.limitInput('pageSize', d.page.width);
+    d.page.height = GZ.limitInput('pageSize', d.page.height);
+    ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].forEach(function (k) {
+      d.page[k] = GZ.limitInput('margin', d.page[k]);
+    });
     return d;
   };
 

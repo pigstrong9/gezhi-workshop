@@ -237,6 +237,13 @@
       var c1 = clamp(Math.round(m.c1), 0, geo.cols - 1);
       var r2 = clamp(Math.round(m.r2), r1, geo.rows - 1);
       var c2 = clamp(Math.round(m.c2), c1, geo.cols - 1);
+      /* 重叠合并会让同一格归属两个矩形，DOCX 一行写出的列数会超过 tblGrid
+       * 导致表格错位；后到的合并若与已占用的格子相交，整体跳过。 */
+      for (var vr = r1; vr <= r2; vr++) {
+        for (var vc = c1; vc <= c2; vc++) {
+          if (owner[vr][vc]) return;
+        }
+      }
       for (var r = r1; r <= r2; r++) {
         for (var c = c1; c <= c2; c++) {
           owner[r][c] = {
@@ -329,11 +336,12 @@
       nextSlot(pos);
       GZ.Text.segment(text).forEach(function (ch) {
         if (ch === '\n') { lineBreak(pos, 0); nextSlot(pos); return; }
+        var lp = pos.p, lr = pos.r;
         writeChar(pos, ch);
         advance(pos);
-        /* 只有本次写入自身把光标顶到行首，才算「整行已写满」 */
-        pos.lineFull = pos.c === 0;
         nextSlot(pos);
+        /* 光标已换到新行（含 nextSlot 跳过合并格导致的换行）才算本行已写满 */
+        pos.lineFull = (pos.p !== lp || pos.r !== lr);
       });
     });
 
@@ -341,7 +349,8 @@
     Object.keys(doc.overrides || {}).forEach(function (key) {
       var parts = key.split(':').map(Number);
       if (parts.length < 3 || parts.some(function (v) { return !isFinite(v); })) return;
-      var pi = clamp(parts[0], 0, 9999);
+      /* 与 placements 同一页码上限，防止畸形 key 创建上万页拖垮渲染 */
+      var pi = indexOrZero(parts[0], 200);
       ensurePage(pi);
       var r = clamp(parts[1], 0, rows - 1);
       var c = clamp(parts[2], 0, cols - 1);
@@ -368,11 +377,14 @@
         GZ.Text.segment(para).forEach(function (ch) {
           if (ch === '\t') ch = ' ';
           if (ch === ' ' && doc.text.spaceMode === 'gap') return;
+          /* 写入前记下所在行；advance + nextSlot 之后若行号变了，
+           * 说明本行已满（包括行尾合并格把光标推到下一行的情况），
+           * 记录给下一段的 lineBreak 判断，避免多跳一行。 */
+          var lp = pos.p, lr = pos.r;
           writeChar(pos, ch);
           advance(pos);
-          /* 记录本次写入是否正好填满整行，供下一段的换行判断使用 */
-          pos.lineFull = pos.c === 0;
           nextSlot(pos);
+          pos.lineFull = (pos.p !== lp || pos.r !== lr);
         });
       });
     }

@@ -11,6 +11,10 @@
     undo: [],
     redo: [],
     zoom: 75,
+    /* 用户是否手动缩放过；false 时窄屏切换面板 / 旋转屏幕会自动按宽度重新适配 */
+    zoomTouched: false,
+    /* 移动端底部 Tab 当前面板：edit / preview / settings */
+    mobilePanel: 'edit',
     uiMode: 'text',
     selectTool: false,
     selection: null,
@@ -19,6 +23,19 @@
     /* 最近一次「保存项目 / 导入项目」时的文档快照，用于离开页面提示 */
     savedSnapshot: null
   };
+
+  function isMobileLayout() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 880px)').matches);
+  }
+  /* 触屏设备没有 Ctrl 键：框选合并改为「依次点击起点、终点格」 */
+  function isCoarsePointer() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
+  function selectionHint() {
+    return isCoarsePointer()
+      ? '依次点击起点格和终点格选择区域；也可长按调出合并 / 拆分'
+      : '按住 Ctrl 点击起点和终点；也可右键直接合并 / 拆分';
+  }
 
   function toast(msg) {
     var el = $('toast');
@@ -35,11 +52,18 @@
     o[parts[parts.length - 1]] = val;
   }
 
-  function recompute() { state.layout = GZ.Layout.build(state.doc); }
+  function recompute() {
+    state.layout = GZ.Layout.build(state.doc);
+    /* 文档变短时页数可能减少，当前页索引不能越界（PNG 仅当前页会用到） */
+    var maxPage = Math.max(0, state.layout.pages.length - 1);
+    if (state.currentPage > maxPage) state.currentPage = maxPage;
+  }
 
   function save() {
-    GZ.Store.save(state.doc);
-    setStatus('已自动保存');
+    if (GZ.Store.save(state.doc)) { setStatus('已自动保存'); return; }
+    /* localStorage 写满时不能继续显示「已自动保存」，否则用户会误以为已持久化 */
+    setStatus('自动保存失败：本地存储空间不足');
+    toast('本地自动保存失败，请导出 JSON 备份');
   }
 
   /* 浏览器本地自动保存不等于「已提交」：只有导出 JSON 项目才算明确提交。
@@ -128,7 +152,7 @@
       $('selectionInfo').textContent = '已选 ' + (r2 - r1 + 1) + ' 行 × ' + (c2 - c1 + 1) +
         ' 列（第 ' + (s.page + 1) + ' 页），点「合并选区」或右键执行';
     } else {
-      $('selectionInfo').textContent = '按住 Ctrl 点击起点和终点；也可右键直接合并 / 拆分';
+      $('selectionInfo').textContent = selectionHint();
     }
     $('mergeBtn').disabled = !s || !s.stage;
     $('splitBtn').disabled = !s || !s.stage;
@@ -214,7 +238,6 @@
       });
       warn.appendChild(actions);
     } else if (s.pages > 1 && state.doc.layout.mode === 'auto') {
-      warn.hidden = false;
       warn.hidden = false;
       warn.textContent = '正文已自动分页，共 ' + s.pages + ' 页。';
     } else {
@@ -305,14 +328,26 @@
     var el = $(id);
     var isDiscrete = el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio';
     el.addEventListener(isDiscrete ? 'change' : 'input', function () {
-      var v = el.type === 'checkbox' ? el.checked
+      var raw = el.type === 'checkbox' ? el.checked
         : el.type === 'number' ? parseFloat(el.value) : el.value;
-      if (typeof v === 'number' && isNaN(v)) return;
-      if (path === 'grid.rowGap' || path === 'grid.framePadding') v = Math.max(0, Math.min(20, v));
-      else if (path === 'grid.rows' || path === 'grid.cols') {
-        v = GZ.limitInput(path === 'grid.rows' ? 'rows' : 'cols', v);
-      }
+      if (typeof raw === 'number' && isNaN(raw)) return;
+      var v = raw;
+      var limitName = {
+        'grid.rowGap': 'rowGap', 'grid.framePadding': 'framePadding',
+        'grid.rows': 'rows', 'grid.cols': 'cols',
+        'grid.lineWidth': 'lineWidth', 'text.fontSize': 'fontSize',
+        'page.marginTop': 'margin', 'page.marginBottom': 'margin',
+        'page.marginLeft': 'margin', 'page.marginRight': 'margin',
+        'page.width': 'pageSize', 'page.height': 'pageSize',
+        'layout.paragraphSpacing': 'paragraphSpacing'
+      }[path];
+      if (limitName) v = GZ.limitInput(limitName, v);
       commit(function (d) { setPath(d, path, v); }, { coalesce: !isDiscrete });
+      /* 被上限钳制（或行列取整）后回写输入框，避免框里显示 999 实际生效 100 */
+      if (el.type === 'number' && (raw > v ||
+          ((path === 'grid.rows' || path === 'grid.cols') && raw !== v))) {
+        el.value = v;
+      }
     });
   }
 
@@ -364,9 +399,10 @@
     function bindCellSize(id, field, other) {
       var el = $(id);
       el.addEventListener('input', function () {
-        var v = parseFloat(el.value);
-        if (isNaN(v) || v <= 0) return;
-        v = GZ.limitInput(field, v);
+        var raw = parseFloat(el.value);
+        if (isNaN(raw) || raw <= 0) return;
+        var v = GZ.limitInput(field, raw);
+        if (raw > v) el.value = v;
         commit(function (d) {
           d.grid[field] = v;
           if (d.grid.mode === 'square') d.grid[other] = v;
@@ -505,17 +541,13 @@
     });
 
     $('zoomRange').addEventListener('input', function () {
-      state.zoom = parseInt(this.value, 10);
-      $('zoomLabel').textContent = state.zoom + '%';
+      state.zoomTouched = true;
+      applyZoom(parseInt(this.value, 10));
       renderPages();
     });
     $('zoomIn').addEventListener('click', function () { setZoom(state.zoom + 10); });
     $('zoomOut').addEventListener('click', function () { setZoom(state.zoom - 10); });
-    $('fitBtn').addEventListener('click', function () {
-      var avail = $('pages').clientWidth - 70;
-      var natural = state.layout.pages[0].width * 96 / 25.4;
-      setZoom(clamp(Math.round(avail / natural * 100), 20, 200));
-    });
+    $('fitBtn').addEventListener('click', fitZoomToWidth);
 
     $('setRowH').addEventListener('click', function () {
       var idx = parseInt($('rowIdx').value, 10), v = parseFloat($('rowHeight').value);
@@ -585,10 +617,14 @@
       var pageInput = GZ.normPlacementPage($('placePage').value);
       $('placePage').value = pageInput;
       var page = pageInput - 1;
-      var row = (parseInt($('placeRow').value, 10) || 1) - 1;
-      var col = (parseInt($('placeCol').value, 10) || 1) - 1;
+      /* 行 / 列也先钳制并回写，避免 toast 显示「第 -5 行」而实际落在第 1 行 */
+      var rowInput = clamp(parseInt($('placeRow').value, 10) || 1, 1, state.doc.grid.rows);
+      var colInput = clamp(parseInt($('placeCol').value, 10) || 1, 1, state.doc.grid.cols);
+      $('placeRow').value = rowInput;
+      $('placeCol').value = colInput;
+      var row = rowInput - 1, col = colInput - 1;
       commit(function (d) { d.placements.push({ page: page, row: row, col: col, text: text }); });
-      toast('文字已放置到第 ' + (page + 1) + ' 页 ' + (row + 1) + ' 行 ' + (col + 1) + ' 列');
+      toast('文字已放置到第 ' + (page + 1) + ' 页 ' + rowInput + ' 行 ' + colInput + ' 列');
     });
     $('listPlacements').addEventListener('click', function () {
       var box = document.createElement('div');
@@ -647,13 +683,78 @@
 
     initCellEditor();
     initPreviewClicks();
+    initMobileTabs();
   }
 
-  function setZoom(v) {
-    state.zoom = clamp(v, 20, 200);
+  /* ---------------- 缩放与移动端布局 ---------------- */
+  function applyZoom(v) {
+    state.zoom = clamp(Math.round(v), 20, 200);
     $('zoomRange').value = state.zoom;
     $('zoomLabel').textContent = state.zoom + '%';
+  }
+  /* 按当前可用宽度算「适应宽度」的缩放百分比；预览面板隐藏时退回窗口宽度 */
+  function computeFitZoom() {
+    var box = $('pages');
+    var avail;
+    if (isMobileLayout()) {
+      avail = (box && box.clientWidth ? box.clientWidth : window.innerWidth) - 24;
+    } else {
+      avail = (box ? box.clientWidth : 0) - 70;
+    }
+    var page = state.layout && state.layout.pages[0];
+    if (!page || avail <= 0) return state.zoom;
+    var natural = page.width * 96 / 25.4;
+    return clamp(Math.round(avail / natural * 100), 20, 200);
+  }
+  function setZoom(v) {
+    state.zoomTouched = true;
+    applyZoom(v);
     renderPages();
+  }
+  function fitZoomToWidth() {
+    state.zoomTouched = false;
+    applyZoom(computeFitZoom());
+    renderPages();
+  }
+
+  function setMobilePanel(name) {
+    if (name !== 'edit' && name !== 'preview' && name !== 'settings') name = 'edit';
+    state.mobilePanel = name;
+    var ws = document.querySelector('.workspace');
+    if (ws) ws.setAttribute('data-mobile-panel', name);
+    /* 底部导航使用 HeroUI Tabs 组件类，按 Tabs 规范同步 selected 与 roving tabindex */
+    Array.prototype.forEach.call(document.querySelectorAll('#mobileTabs .tabs__tab'), function (tab) {
+      var on = tab.getAttribute('data-panel') === name;
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.setAttribute('data-selected', on ? 'true' : 'false');
+      tab.tabIndex = on ? 0 : -1;
+    });
+    if (GZ.UI) GZ.UI.syncTabs();
+  }
+  function initMobileTabs() {
+    var nav = $('mobileTabs');
+    if (!nav) return;
+    Array.prototype.forEach.call(nav.querySelectorAll('.tabs__tab[data-panel]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var panel = btn.getAttribute('data-panel');
+        closeCellEditor(true);
+        setMobilePanel(panel);
+        /* 面板刚从 display:none 恢复时才有真实宽度：未手动缩放过就自动适配一次 */
+        if (panel === 'preview' && !state.zoomTouched) fitZoomToWidth();
+      });
+    });
+    setMobilePanel(state.mobilePanel);
+    /* 旋转屏幕 / 改变窗口宽度：未手动缩放过时保持纸张贴合宽度 */
+    var resizeTimer = 0;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        if (!isMobileLayout() || state.zoomTouched || !state.layout) return;
+        var next = computeFitZoom();
+        if (next !== state.zoom) { applyZoom(next); renderPages(); }
+      }, 180);
+    });
   }
   function setUiMode(mode) {
     state.uiMode = mode;
@@ -722,8 +823,9 @@
       var c = parseInt(rect.getAttribute('data-c'), 10);
       state.currentPage = pi;
       if (state.selectTool) {
-        /* 普通左键不再改变选区，避免连点误选；只有 Ctrl / Cmd + 点击才算框选。 */
-        if (!(e.ctrlKey || e.metaKey)) return;
+        /* 桌面普通左键不改变选区，避免连点误选；触屏没有 Ctrl 键，
+         * 用「先点起点格、再点终点格」完成框选。 */
+        if (!(e.ctrlKey || e.metaKey) && !isCoarsePointer()) return;
         if (!state.selection || state.selection.page !== pi || state.selection.stage === 2) {
           state.selection = { page: pi, r1: r, c1: c, r2: r, c2: c, stage: 1 };
         } else {
@@ -785,18 +887,36 @@
     var bounds = svg.getBoundingClientRect();
     var sx = bounds.width / state.layout.pages[pi].width;
     var ed = $('cellEditor');
+    var input = $('cellInput');
     ed.hidden = false;
-    ed.style.left = (bounds.left + box.x * sx) + 'px';
-    ed.style.top = (bounds.top + box.y * sx) + 'px';
-    ed.style.width = Math.max(26, box.w * sx) + 'px';
-    ed.style.height = Math.max(22, box.h * sx) + 'px';
+    if (isMobileLayout() || isCoarsePointer()) {
+      /* 手机上的格子只有二三十像素宽，按格宽输入根本看不清；
+       * 改为接近屏幕宽度的浮层输入条，16px 以上字号也避免 iOS 聚焦自动放大页面。 */
+      var w = Math.min(300, window.innerWidth - 32);
+      var h = 46;
+      var top = clamp(bounds.top + box.y * sx - h - 8, 10, Math.max(10, window.innerHeight - h - 10));
+      ed.style.left = Math.max(12, Math.round((window.innerWidth - w) / 2)) + 'px';
+      ed.style.top = Math.round(top) + 'px';
+      ed.style.width = w + 'px';
+      ed.style.height = h + 'px';
+      input.style.fontSize = '20px';
+      input.style.textAlign = 'left';
+      input.style.padding = '0 10px';
+    } else {
+      ed.style.left = (bounds.left + box.x * sx) + 'px';
+      ed.style.top = (bounds.top + box.y * sx) + 'px';
+      ed.style.width = Math.max(26, box.w * sx) + 'px';
+      ed.style.height = Math.max(22, box.h * sx) + 'px';
+      input.style.fontSize = Math.max(11, Math.min(28, box.h * sx * 0.7)) + 'px';
+      input.style.textAlign = 'center';
+      input.style.padding = '0';
+    }
     var key = pi + ':' + r + ':' + c;
     var current = state.doc.overrides[key];
     if (current === undefined) current = state.layout.pages[pi].cells[r][c];
-    var input = $('cellInput');
     input.value = current || '';
-    input.style.fontSize = Math.max(11, Math.min(28, box.h * sx * 0.7)) + 'px';
     ed._key = key;
+    ed._orig = current || '';
     input.focus();
     input.select();
   }
@@ -804,11 +924,14 @@
     var ed = $('cellEditor');
     if (!ed._key) return;
     var key = ed._key;
+    var orig = ed._orig;
     ed._key = null;
+    ed._orig = undefined;
     ed.hidden = true;
     if (doSave) {
       var v = $('cellInput').value;
-      commit(function (d) { d.overrides[key] = v; });
+      /* 只是点开看了一眼、内容未改就失焦：不写 override，避免把格子意外「固定」 */
+      if (v !== orig) commit(function (d) { d.overrides[key] = v; });
     }
   }
   function initCellEditor() {
@@ -835,7 +958,16 @@
    * CSS 已用 overflow: clip 阻断，这里再兜一层：不支持 clip 的旧浏览器上
    * 一旦检测到文档被滚动，立刻归零。只处理文档本身，不动面板内部滚动。 */
   function lockPageScroll() {
+    /* 旧版窄屏（≤880px 曾用堆叠页面滚动）时 CSS 会把 html/body 放开成可滚动，
+     * 此时不能再把文档滚动归零，否则页面一滚就被弹回顶部；当前移动端为
+     * 应用壳 clip 布局，此判断恒为 false，保留作为未来布局调整的兜底。 */
+    function pageIsScrollable() {
+      var cs = window.getComputedStyle(document.documentElement);
+      var ov = cs.overflowY || cs.overflow;
+      return ov === 'auto' || ov === 'scroll' || ov === 'visible';
+    }
     function reset() {
+      if (pageIsScrollable()) return;
       var doc = document.scrollingElement || document.documentElement;
       if (doc && (doc.scrollTop || doc.scrollLeft)) { doc.scrollTop = 0; doc.scrollLeft = 0; }
       if (document.body && (document.body.scrollTop || document.body.scrollLeft)) {
@@ -860,6 +992,11 @@
     initControls();
     recompute();
     syncControls();
+    /* 手机首屏：默认落在编辑面板，并按屏幕宽度自动适配整张纸，避免纸张横向超出 */
+    if (isMobileLayout()) {
+      setMobilePanel(state.mobilePanel);
+      applyZoom(computeFitZoom());
+    }
     renderPages();
     renderStats();
     if (GZ.UI) GZ.UI.syncTabs();
