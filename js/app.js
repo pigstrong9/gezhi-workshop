@@ -455,7 +455,7 @@
       var v = this.value;
       commit(function (d) {
         d.grid.mode = v;
-        if (v === 'square') d.grid.cellH = d.grid.cellW;
+        if (v === 'square' || GZ.hasGuides(v)) d.grid.cellH = d.grid.cellW;
       });
       syncControls();
     });

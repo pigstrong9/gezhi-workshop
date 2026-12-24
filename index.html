@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>格纸工坊 · 离线网格文档编辑器</title>
   <link rel="stylesheet" href="vendor/heroui/heroui.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261215d">
+  <link rel="stylesheet" href="css/style.css?v=20261224a">
 </head>
 <body>
 
@@ -94,6 +94,8 @@
           <label>网格类型<select id="gridMode" class="sel input">
             <option value="rect">普通矩形格（无辅助线）</option>
             <option value="square">正方形格（宽高相等）</option>
+            <option value="tianzi">田字格（虚线十字）</option>
+            <option value="mizi">米字格（十字 + 虚线对角线）</option>
           </select></label>
           <div class="row">
             <label>线色<input id="lineColor" class="color" type="color"></label>
@@ -102,7 +104,7 @@
           <label>线型<select id="lineStyle" class="sel input">
             <option value="solid">实线</option><option value="dashed">虚线</option>
           </select></label>
-          <p class="hint">仅绘制四周边框，不会出现田字格 / 对角线。</p>
+          <p class="hint">田字格 / 米字格自动使用正方形格，格内虚线辅助线随线色与粗细联动；线型只影响格子边框。</p>
         </div>
       </details>
 
@@ -337,13 +339,13 @@
 </dialog>
 <div id="gzTooltip" class="tooltip gz-tooltip" role="tooltip" hidden></div>
 
-<script src="js/constants.js?v=20261215d"></script>
-<script src="js/store.js?v=20261215d"></script>
-<script src="js/layout.js?v=20261215d"></script>
-<script src="js/render.js?v=20261215d"></script>
-<script src="js/zip.js?v=20261215d"></script>
-<script src="js/export.js?v=20261215d"></script>
-<script src="js/ui.js?v=20261215d"></script>
-<script src="js/app.js?v=20261215d"></script>
+<script src="js/constants.js?v=20261224a"></script>
+<script src="js/store.js?v=20261224a"></script>
+<script src="js/layout.js?v=20261224a"></script>
+<script src="js/render.js?v=20261224a"></script>
+<script src="js/zip.js?v=20261224a"></script>
+<script src="js/export.js?v=20261224a"></script>
+<script src="js/ui.js?v=20261224a"></script>
+<script src="js/app.js?v=20261224a"></script>
 </body>
 </html>

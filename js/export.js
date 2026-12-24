@@ -76,10 +76,13 @@
         var k = 72 / 25.4;
         content += 'q\n' + num2(k) + ' 0 0 -' + num2(k) + ' 0 ' + m.hpt.toFixed(2) + ' cm\n';
         m.paths.forEach(function (p) {
+          var d = Array.isArray(p.dash) ? p.dash : (p.dash ? [p.sw * 4, p.sw * 3] : null);
           content += pdfColor(p.color) + ' RG\n' + num2(p.sw) + ' w\n';
-          content += (p.dash ? '[' + num2(p.sw * 4) + ' ' + num2(p.sw * 3) + '] 0 d\n' : '[] 0 d\n');
+          content += (d ? '[' + num2(d[0]) + ' ' + num2(d[1]) + '] 0 d\n' : '[] 0 d\n');
           if (p.t === 'vline') {
             content += num2(p.x) + ' ' + num2(p.y1) + ' m\n' + num2(p.x) + ' ' + num2(p.y2) + ' l S\n';
+          } else if (p.t === 'guide') {
+            content += num2(p.x1) + ' ' + num2(p.y1) + ' m\n' + num2(p.x2) + ' ' + num2(p.y2) + ' l S\n';
           } else {
             content += num2(p.x) + ' ' + num2(p.y) + ' ' + num2(p.w) + ' ' + num2(p.h) + ' re S\n';
           }
@@ -139,7 +142,7 @@
         wpt: layout.pages[i].width * 72 / 25.4,
         hpt: layout.pages[i].height * 72 / 25.4,
         paths: vectorGrid ? GZ.Render.primitives(layout, i).filter(function (p) {
-          return p.t === 'rect' || p.t === 'frame' || p.t === 'vline';
+          return p.t === 'rect' || p.t === 'frame' || p.t === 'vline' || p.t === 'guide';
         }) : null
       });
     }
@@ -313,17 +316,68 @@
       }).join('') + '</w:pgBorders>';
   }
 
+  /* ------------------ DOCX 格内辅助线（整页透明底图） ------------------
+   * 原生表格的 tcBorders 只能画四边，无法画格内十字 / 对角线。
+   * 用与预览相同的 layout 生成透明 PNG，以 behindDoc 锚定到当前页左上角、
+   * 衬于表格下方：表格仍为原生可编辑表格，辅助线坐标与格子完全一致。 */
+  var DOC_GUIDE_NS = ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' +
+    ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"' +
+    ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"' +
+    ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+
+  function dataUrlBytes(dataUrl) {
+    var bin = atob(dataUrl.split(',')[1]);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function guideImageParagraph(rid, id, wMm, hMm) {
+    var cx = Math.round(wMm * 36000), cy = Math.round(hMm * 36000);
+    return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>' +
+      '<w:snapToGrid w:val="0"/></w:pPr><w:r><w:drawing>' +
+      '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0"' +
+      ' behindDoc="1" locked="0" layoutInCell="0" allowOverlap="1">' +
+      '<wp:simplePos x="0" y="0"/>' +
+      '<wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
+      '<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
+      '<wp:extent cx="' + cx + '" cy="' + cy + '"/>' +
+      '<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>' +
+      '<wp:docPr id="' + id + '" name="格内辅助线 ' + id + '"/>' +
+      '<wp:cNvGraphicFramePr/>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="格内辅助线"/><pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+      '</pic:pic></a:graphicData></a:graphic>' +
+      '</wp:anchor></w:drawing></w:r></w:p>';
+  }
+
   function buildDOCX(doc, layout, opts) {
     assertExportable(doc, layout, opts);
     GZ.Layout.applyAutoPage(doc);
     var p = doc.page;
     var w = twips(p.width), h = twips(p.height);
+    var withGuides = GZ.hasGuides(doc.grid.mode);
+    var guideParts = [], guideRels = [];
     var body = [];
-    layout.pages.forEach(function (_, i) {
+    layout.pages.forEach(function (pg, i) {
       if (i > 0) {
         body.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>' +
           '<w:snapToGrid w:val="0"/></w:pPr>' +
           '<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:br w:type="page"/></w:r></w:p>');
+      }
+      if (withGuides) {
+        var rid = 'rIdGuide' + (i + 1);
+        var fname = 'guides-' + (i + 1) + '.png';
+        var canvas = document.createElement('canvas');
+        GZ.Render.drawGuidesToCanvas(layout, i, canvas, doc.export.dpi || 300);
+        guideParts.push({ name: 'word/media/' + fname, data: dataUrlBytes(canvas.toDataURL('image/png')) });
+        guideRels.push('<Relationship Id="' + rid +
+          '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"' +
+          ' Target="media/' + fname + '"/>');
+        body.push(guideImageParagraph(rid, i + 1, pg.width, pg.height));
       }
       body.push(tableXml(doc, layout, i));
     });
@@ -341,7 +395,7 @@
       '<w:cols w:space="0"/></w:sectPr>');
 
     var documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<w:document xmlns:w="' + WNS + '">' +
+      '<w:document xmlns:w="' + WNS + '"' + (withGuides ? DOC_GUIDE_NS : '') + '>' +
       '<w:body>' + body.join('') + '</w:body></w:document>';
     var fontNames = GZ.FONTS.map(function (f) { return f.docx; });
     var custom = docFont(doc.text);
@@ -359,6 +413,7 @@
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
       '<Default Extension="xml" ContentType="application/xml"/>' +
+      (withGuides ? '<Default Extension="png" ContentType="image/png"/>' : '') +
       '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
       '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
       '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/>' +
@@ -371,7 +426,7 @@
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
       '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/>' +
-      '</Relationships>';
+      guideRels.join('') + '</Relationships>';
 
     return GZ.Zip.zip([
       { name: '[Content_Types].xml', data: enc(contentTypes) },
@@ -380,7 +435,7 @@
       { name: 'word/_rels/document.xml.rels', data: enc(docRels) },
       { name: 'word/styles.xml', data: enc(stylesXml) },
       { name: 'word/fontTable.xml', data: enc(fontsXml) }
-    ]);
+    ].concat(guideParts));
   }
 
   function exportDOCX(doc, layout, opts) {

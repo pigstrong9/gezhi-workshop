@@ -22,6 +22,10 @@
   GZ.STORAGE_KEY = 'gezhi-workshop/doc/v1';
   GZ.VERSION = '1.1.0';
 
+  /* 网格类型白名单：rect/square 仅画边框，tianzi/mizi 额外画格内虚线辅助线 */
+  GZ.GRID_MODES = ['rect', 'square', 'tianzi', 'mizi'];
+  GZ.hasGuides = function (mode) { return mode === 'tianzi' || mode === 'mizi'; };
+
   /* 数值输入统一限幅：UI 写入与 JSON 导入共用，避免超大行列 / 页码
    * 进入 Layout.build() 后生成百万级单元格并阻塞主线程。 */
   var INPUT_LIMITS = {
@@ -58,7 +62,8 @@
   GZ.TEMPLATES = [
     { key: 'note', name: '留言条' },
     { key: 'action', name: '连续动作描写' },
-    { key: 'blank', name: '空白矩形格' }
+    { key: 'blank', name: '空白矩形格' },
+    { key: 'tianzi', name: '田字格' }
   ];
 
   function baseDoc() {
@@ -156,6 +161,16 @@
       doc.grid.cellW = 10;
       doc.grid.cellH = 10;
       doc.content = '我放下书包，拿出课本，坐在椅子上朗读。\n\n老师拿起粉笔，转过身写下生字。\n\n我推开窗户，伸出双手接住飘落的雪花。';
+    } else if (template === 'tianzi') {
+      doc.name = '田字格';
+      doc.grid.rows = 12;
+      doc.grid.cols = 7;
+      doc.grid.cellW = 16;
+      doc.grid.cellH = 16;
+      doc.grid.mode = 'tianzi';
+      doc.grid.rowGap = 0;
+      doc.grid.framePadding = 3;
+      doc.content = '';
     } else {
       doc.name = '空白矩形格';
       doc.grid.rows = 13;
@@ -244,6 +259,7 @@
         (rawVersion && rawVersion !== currentVersion && d.text.fontFamily === 'SimSun')) {
       d.text.fontFamily = '方正楷体简体';
     }
+    if (GZ.GRID_MODES.indexOf(d.grid.mode) < 0) d.grid.mode = 'rect';
     if (!GZ.isHexColor(d.page.bg)) d.page.bg = '#ffffff';
     if (!GZ.isHexColor(d.grid.lineColor)) d.grid.lineColor = '#9099a3';
     if (!GZ.isHexColor(d.text.color)) d.text.color = '#111111';

@@ -596,6 +596,28 @@
         spans === '<w:gridSpan w:val="2"/>';
     })());
 
+    /* ---- 田字格 / 米字格全通道导出 ---- */
+    var dt = GZ.newDoc('tianzi');
+    dt.grid.rows = 4; dt.grid.cols = 4;
+    var Lt = GZ.Layout.build(dt);
+    var tXml = decode(GZ.Export.buildDOCX(dt, Lt));
+    check('田字格 Word 保留原生表格 + 辅助线底图',
+      tXml.indexOf('<w:tbl>') >= 0 && tXml.indexOf('behindDoc="1"') >= 0 &&
+      tXml.indexOf('r:embed="rIdGuide1"') >= 0 &&
+      tXml.indexOf('Extension="png"') >= 0 &&
+      tXml.indexOf('Target="media/guides-1.png"') >= 0);
+    var tPdf = new TextDecoder('latin1').decode(
+      GZ.Export.buildPDFBytes(dt, Lt, 72, { mode: 'vector-grid' }));
+    check('田字格矢量 PDF 含虚线直线路径',
+      tPdf.indexOf('] 0 d') >= 0 && (tPdf.match(/ l S/g) || []).length === 4 * 4 * 2,
+      '直线段=' + (tPdf.match(/ l S/g) || []).length);
+    var cGuide = document.createElement('canvas');
+    GZ.Render.drawGuidesToCanvas(Lt, 0, cGuide, 72);
+    var gData = cGuide.getContext('2d').getImageData(0, 0, cGuide.width, cGuide.height).data;
+    var gNonEmpty = 0;
+    for (var gi = 3; gi < gData.length; gi += 4) if (gData[gi] > 0) gNonEmpty++;
+    check('田字格透明辅助线画布非空', gNonEmpty > 100 && cGuide.width > 0, '像素=' + gNonEmpty);
+
     /* ---- 离线静态检查 ---- */
     if (fs && path) {
       var root = path.join(__dirname, '..');

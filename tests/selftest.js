@@ -214,6 +214,30 @@
     check('本地存储往返', loaded.grid.rows === 15 && loaded.grid.cols === 18 && loaded.content === d3.content);
     if (raw === null) localStorage.removeItem(GZ.STORAGE_KEY);
     else localStorage.setItem(GZ.STORAGE_KEY, raw);
+
+    /* ---- 测试 13：田字格 / 米字格辅助线 ---- */
+    var d13 = GZ.newDoc('tianzi');
+    check('T13 田字格模板', d13.grid.mode === 'tianzi' && d13.grid.rows === 12 &&
+      d13.grid.cols === 7 && d13.grid.cellW === d13.grid.cellH && d13.grid.rowGap === 0);
+    var L13 = GZ.Layout.build(d13);
+    var guide13 = GZ.Render.primitives(L13, 0).filter(function (x) { return x.t === 'guide'; });
+    check('T13 每格两条虚线十字', guide13.length === d13.grid.rows * d13.grid.cols * 2,
+      '辅助线=' + guide13.length);
+    var svg13 = GZ.Render.toSVG(L13, 0);
+    check('T13 辅助线虚线且不拦截点击',
+      svg13.indexOf('stroke-dasharray') >= 0 && svg13.indexOf('pointer-events="none"') >= 0);
+    var d13m = GZ.clone(d13);
+    d13m.grid.mode = 'mizi';
+    var guideM = GZ.Render.primitives(GZ.Layout.build(d13m), 0).filter(function (x) { return x.t === 'guide'; });
+    check('T13 米字格每格四条辅助线', guideM.length === d13.grid.rows * d13.grid.cols * 4,
+      '辅助线=' + guideM.length);
+    var d13b = GZ.clone(d13);
+    d13b.grid.rows = 3; d13b.grid.cols = 3;
+    d13b.merges = [{ page: 0, r1: 0, c1: 0, r2: 0, c2: 1 }];
+    var guideB = GZ.Render.primitives(GZ.Layout.build(d13b), 0).filter(function (x) { return x.t === 'guide'; });
+    check('T13 合并格不画辅助线', guideB.length === (9 - 1) * 2, '辅助线=' + guideB.length);
+    var d13n = GZ.clone(d13); d13n.grid.mode = 'evil';
+    check('T13 非法网格类型回落', GZ.normalizeDoc(d13n).grid.mode === 'rect');
   } catch (e) {
     results.push({ name: '自检执行异常', ok: false, detail: e.message + '\n' + e.stack });
   }

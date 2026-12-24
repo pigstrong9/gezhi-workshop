@@ -19,6 +19,17 @@
 
   function cellPad(box) { return Math.min(0.7, box.w * 0.08, box.h * 0.08); }
 
+  /* dash 为布尔时沿用边框虚线比例；为数组时是显式 [实线, 空白]（mm） */
+  function dashArray(p) {
+    if (Array.isArray(p.dash)) return p.dash;
+    if (p.dash === true) return [p.sw * 4, p.sw * 3];
+    return null;
+  }
+  function dashAttr(p) {
+    var d = dashArray(p);
+    return d ? ' stroke-dasharray="' + num(d[0]) + ' ' + num(d[1]) + '"' : '';
+  }
+
   /** 预览与 Word 导出共用的字号计算，保证两种输出对自动缩小的判断一致。 */
   function fitFontSize(text, box, t) {
     var fs = pt2mm(t.fontSize);
@@ -50,6 +61,9 @@
     var doc = layout.doc, geo = layout.geo, pg = layout.pages[pageIndex];
     var grid = doc.grid, t = doc.text;
     var gap = Math.max(0, parseFloat(grid.rowGap) || 0);
+    var hasGuide = GZ.hasGuides(grid.mode);
+    var guideSw = Math.max(0.08, Math.min(0.18, grid.lineWidth * 0.7));
+    var guideDash = [guideSw * 3, guideSw * 2.5];
     var out = [];
     out.push({ t: 'bg', x: 0, y: 0, w: pg.width, h: pg.height, color: doc.page.bg || '#ffffff' });
     if (geo.frame > 0) {
@@ -71,6 +85,21 @@
           color: grid.lineColor, sw: grid.lineWidth,
           dash: grid.lineStyle === 'dashed'
         });
+        /* 田字格 / 米字格：在每个未合并格（或合并格根）内画虚线辅助线，
+         * 合并后的格子保持整块，不切十字。 */
+        if (hasGuide && !(m && !m.root)) {
+          var cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+          out.push({ t: 'guide', x1: b.x, y1: cy, x2: b.x + b.w, y2: cy,
+            color: grid.lineColor, sw: guideSw, dash: guideDash });
+          out.push({ t: 'guide', x1: cx, y1: b.y, x2: cx, y2: b.y + b.h,
+            color: grid.lineColor, sw: guideSw, dash: guideDash });
+          if (grid.mode === 'mizi') {
+            out.push({ t: 'guide', x1: b.x, y1: b.y, x2: b.x + b.w, y2: b.y + b.h,
+              color: grid.lineColor, sw: guideSw, dash: guideDash });
+            out.push({ t: 'guide', x1: b.x + b.w, y1: b.y, x2: b.x, y2: b.y + b.h,
+              color: grid.lineColor, sw: guideSw, dash: guideDash });
+          }
+        }
       }
     }
 
@@ -132,15 +161,19 @@
         s.push('<rect x="' + num(p.x) + '" y="' + num(p.y) + '" width="' + num(p.w) +
           '" height="' + num(p.h) + '" fill="none" stroke="' + esc(p.color) +
           '" stroke-width="' + num(p.sw) + '"' +
-          (p.dash ? ' stroke-dasharray="' + num(p.sw * 4) + ' ' + num(p.sw * 3) + '"' : '') +
+          dashAttr(p) +
           /* fill=none 的 SVG 矩形默认只有描边可命中；格子内部点不到
            * 会让预览模式的点击编辑失效，这里显式放开整格命中。 */
           (p.t === 'rect' ? ' data-r="' + p.r + '" data-c="' + p.c + '" pointer-events="all"' : '') + '/>');
       } else if (p.t === 'vline') {
         s.push('<line x1="' + num(p.x) + '" y1="' + num(p.y1) + '" x2="' + num(p.x) +
           '" y2="' + num(p.y2) + '" stroke="' + esc(p.color) +
-          '" stroke-width="' + num(p.sw) + '"' +
-          (p.dash ? ' stroke-dasharray="' + num(p.sw * 4) + ' ' + num(p.sw * 3) + '"' : '') + '/>');
+          '" stroke-width="' + num(p.sw) + '"' + dashAttr(p) + '/>');
+      } else if (p.t === 'guide') {
+        s.push('<line x1="' + num(p.x1) + '" y1="' + num(p.y1) + '" x2="' + num(p.x2) +
+          '" y2="' + num(p.y2) + '" stroke="' + esc(p.color) +
+          '" stroke-width="' + num(p.sw) + '"' + dashAttr(p) +
+          ' pointer-events="none"/>');
       } else if (p.t === 'text') {
         s.push('<text x="' + num(p.x) + '" y="' + num(p.y) + '" font-family="' + esc(p.family) +
           '" font-size="' + num(p.size) + '" fill="' + esc(p.color) +
@@ -151,6 +184,17 @@
     });
     s.push('</svg>');
     return s.join('');
+  }
+
+  function strokeLine(ctx, p, x1, y1, x2, y2) {
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = p.sw;
+    var d = dashArray(p);
+    ctx.setLineDash(d || []);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
   }
 
   function drawPageToCanvas(layout, pageIndex, canvas, dpi, opts) {
@@ -165,23 +209,20 @@
     ctx.save();
     ctx.scale(pxPerMm, pxPerMm);
     primitives(layout, pageIndex).forEach(function (p) {
-      if (opts.textOnly && (p.t === 'rect' || p.t === 'frame' || p.t === 'vline')) return;
+      if (opts.textOnly && (p.t === 'rect' || p.t === 'frame' || p.t === 'vline' || p.t === 'guide')) return;
       if (p.t === 'bg') {
         ctx.fillStyle = p.color;
         ctx.fillRect(p.x, p.y, p.w, p.h);
       } else if (p.t === 'rect' || p.t === 'frame') {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.sw;
-        ctx.setLineDash(p.dash ? [p.sw * 4, p.sw * 3] : []);
+        var d = dashArray(p);
+        ctx.setLineDash(d || []);
         ctx.strokeRect(p.x, p.y, p.w, p.h);
       } else if (p.t === 'vline') {
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = p.sw;
-        ctx.setLineDash(p.dash ? [p.sw * 4, p.sw * 3] : []);
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y1);
-        ctx.lineTo(p.x, p.y2);
-        ctx.stroke();
+        strokeLine(ctx, p, p.x, p.y1, p.x, p.y2);
+      } else if (p.t === 'guide') {
+        strokeLine(ctx, p, p.x1, p.y1, p.x2, p.y2);
       } else if (p.t === 'text') {
         ctx.setLineDash([]);
         ctx.fillStyle = p.color;
@@ -191,6 +232,24 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(p.text, p.x, p.y);
       }
+    });
+    ctx.restore();
+    return canvas;
+  }
+
+  /** 仅绘制格内辅助线的透明画布，供 DOCX 衬于原生表格下方的整页底图使用 */
+  function drawGuidesToCanvas(layout, pageIndex, canvas, dpi) {
+    var pg = layout.pages[pageIndex];
+    var pxPerMm = dpi / 25.4;
+    canvas.width = Math.round(pg.width * pxPerMm);
+    canvas.height = Math.round(pg.height * pxPerMm);
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(pxPerMm, pxPerMm);
+    primitives(layout, pageIndex).forEach(function (p) {
+      if (p.t === 'guide') strokeLine(ctx, p, p.x1, p.y1, p.x2, p.y2);
     });
     ctx.restore();
     return canvas;
@@ -226,6 +285,7 @@
     primitives: primitives,
     toSVG: toSVG,
     drawPageToCanvas: drawPageToCanvas,
+    drawGuidesToCanvas: drawGuidesToCanvas,
     cellAtPoint: cellAtPoint,
     cellBox: cellBox,
     cellPad: cellPad,
