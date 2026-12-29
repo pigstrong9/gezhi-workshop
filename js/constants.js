@@ -59,16 +59,18 @@
     return GZ.limitInput('placementPage', n - 1) + 1;
   };
 
+  /* 内置模板只保留「田字格」与「课文本」：
+   * 课文本以原「连续动作描写」配置为底座（配置仍保留在 newDoc 中，
+   * 供兼容旧项目与自检测试），内容空白、字号 18pt。 */
   GZ.TEMPLATES = [
-    { key: 'note', name: '留言条' },
-    { key: 'action', name: '连续动作描写' },
-    { key: 'blank', name: '空白矩形格' },
-    { key: 'tianzi', name: '田字格' }
+    { key: 'tianzi', name: '田字格' },
+    { key: 'lesson', name: '课文本' }
   ];
 
   function baseDoc() {
     return {
       version: GZ.VERSION,
+      projectId: '',
       name: '未命名文档',
       template: 'blank',
       page: {
@@ -171,6 +173,13 @@
       doc.grid.rowGap = 0;
       doc.grid.framePadding = 3;
       doc.content = '';
+    } else if (template === 'lesson') {
+      /* 课文本：复用「连续动作描写」的页面 / 网格 / 排版底座，内容空白、默认字号 18pt */
+      doc = GZ.newDoc('action');
+      doc.template = 'lesson';
+      doc.name = '课文本';
+      doc.content = '';
+      doc.text.fontSize = 18;
     } else {
       doc.name = '空白矩形格';
       doc.grid.rows = 13;
@@ -188,7 +197,7 @@
     if (!raw || typeof raw !== 'object') return d;
     var rawVersion = raw.version;
     var currentVersion = d.version;
-    ['version', 'name', 'template', 'content'].forEach(function (k) {
+    ['version', 'projectId', 'name', 'template', 'content'].forEach(function (k) {
       if (typeof raw[k] === typeof d[k]) d[k] = raw[k];
     });
     ['page', 'grid', 'text', 'layout', 'export'].forEach(function (group) {

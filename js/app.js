@@ -20,7 +20,7 @@
     selection: null,
     currentPage: 0,
     lastType: 0,
-    /* 最近一次「保存项目 / 导入项目」时的文档快照，用于离开页面提示 */
+    /* 最近一次「保存项目 / 导入项目」时的文档快照（兼容自检探针） */
     savedSnapshot: null
   };
 
@@ -59,23 +59,89 @@
     if (state.currentPage > maxPage) state.currentPage = maxPage;
   }
 
-  function save() {
-    if (GZ.Store.save(state.doc)) { setStatus('已自动保存'); return; }
-    /* localStorage 写满时不能继续显示「已自动保存」，否则用户会误以为已持久化 */
-    setStatus('自动保存失败：本地存储空间不足');
-    toast('本地自动保存失败，请导出 JSON 备份');
+  var projectSyncTimer = 0;
+  /* 当前项目若已被其他标签页从缓存删除，禁止自动保存把它复活，
+   * 直接切到剩余项目（或空白田字格）。 */
+  function ensureCurrentProject() {
+    if (!state.doc || !state.doc.projectId) return false;
+    if (GZ.Store.getProject(state.doc.projectId) || !GZ.Store.listProjects().length) return false;
+    var rest = GZ.Store.listProjects();
+    replaceDoc(rest.length ? GZ.clone(rest[0].doc) : GZ.newDoc('tianzi'), false);
+    toast('当前项目已在其他标签页删除，已切换');
+    return true;
+  }
+  function syncProjectList(immediate, isNew) {
+    clearTimeout(projectSyncTimer);
+    if (!state.doc) return;
+    if (immediate) {
+      if (ensureCurrentProject()) return;
+      GZ.Store.saveProject(state.doc, { onlyIfExists: !isNew });
+      return;
+    }
+    projectSyncTimer = setTimeout(function () {
+      if (!state.doc) return;
+      if (ensureCurrentProject()) return;
+      GZ.Store.saveProject(state.doc, { onlyIfExists: true });
+      refreshTemplateOptions();
+    }, 300);
   }
 
-  /* 浏览器本地自动保存不等于「已提交」：只有导出 JSON 项目才算明确提交。
-   * 用快照比较判断是否有未提交修改，避免漏标多处 mutation。 */
+  function save() {
+    if (GZ.Store.save(state.doc)) { setStatus('已自动保存'); syncProjectList(); return; }
+    /* localStorage 写满时不能继续显示「已自动保存」，否则用户会误以为已持久化 */
+    setStatus('自动保存失败：本地存储空间不足');
+    toast('本地缓存保存失败，请检查浏览器存储空间');
+  }
+
+  /* 快照比较保留供自检探针使用；项目已实时持久化到浏览器本地缓存，
+   * 刷新 / 关闭页面不再因「未导出 JSON」弹出离开确认框。 */
   function markSaved() { state.savedSnapshot = JSON.stringify(state.doc); }
   function isDirty() {
     return !!state.doc && JSON.stringify(state.doc) !== state.savedSnapshot;
   }
   function saveProject() {
-    GZ.Store.exportJSON(state.doc);
+    if (!GZ.Store.save(state.doc)) {
+      setStatus('自动保存失败：本地存储空间不足');
+      toast('本地缓存保存失败，请检查浏览器存储空间');
+      return;
+    }
+    var res = GZ.Store.saveProject(state.doc);
     markSaved();
-    toast('JSON 项目已保存');
+    setStatus('已保存到浏览器缓存');
+    refreshTemplateOptions();
+    if (res.ok) $('templateSelect').value = 'project:' + res.id;
+    if (!res.ok) {
+      toast('当前文档已保存，但项目列表写入失败：本地存储空间不足');
+      return;
+    }
+    toast('已保存到浏览器缓存（共 ' + res.count + ' 个项目）');
+  }
+
+  function deleteCurrentProject() {
+    var projects = GZ.Store.listProjects();
+    var id = state.doc && state.doc.projectId;
+    var target = projects.filter(function (p) { return p.id === id; })[0];
+    if (!target) {
+      toast('当前文档尚未保存为项目');
+      refreshTemplateOptions();
+      return;
+    }
+    GZ.UI.confirm({
+      title: '删除项目',
+      message: '确定删除「' + target.name + '」？此操作不可撤销。',
+      confirmLabel: '删除',
+      danger: true
+    }).then(function (ok) {
+      if (!ok) { refreshTemplateOptions(); return; }
+      if (!GZ.Store.deleteProject(id)) {
+        toast('删除失败：本地存储写入异常');
+        refreshTemplateOptions();
+        return;
+      }
+      var rest = GZ.Store.listProjects();
+      replaceDoc(rest.length ? GZ.clone(rest[0].doc) : GZ.newDoc('tianzi'));
+      toast('已删除项目：' + target.name);
+    });
   }
 
   function commit(mutator, opts) {
@@ -108,6 +174,8 @@
       state.undo.push(GZ.clone(state.doc));
       state.redo.length = 0;
     }
+    var isNew = !next.projectId;
+    if (isNew) next.projectId = GZ.newProjectId();
     state.doc = next;
     state.selection = null;
     state.currentPage = 0;
@@ -116,6 +184,8 @@
     renderPages();
     renderStats();
     save();
+    syncProjectList(true, isNew);
+    refreshTemplateOptions();
   }
 
   function undo() {
@@ -252,19 +322,37 @@
     var sel = $('templateSelect');
     var previous = sel.value;
     sel.innerHTML = '';
-    GZ.TEMPLATES.forEach(function (t) {
-      var o = document.createElement('option');
-      o.value = 'builtin:' + t.key; o.textContent = t.name;
-      sel.appendChild(o);
-    });
-    customTemplates().forEach(function (t) {
-      var o = document.createElement('option');
-      o.value = 'custom:' + t.name; o.textContent = t.name + '（自定义）';
-      sel.appendChild(o);
-    });
-    if (previous) sel.value = previous;
-    /* 模板下拉默认停在「空白矩形格」：新建 / 首次打开都是干净的空网格 */
-    else sel.value = 'builtin:blank';
+    function addGroup(label, items) {
+      if (!items.length) return;
+      var g = document.createElement('optgroup');
+      g.label = label;
+      items.forEach(function (it) {
+        var o = document.createElement('option');
+        o.value = it.value; o.textContent = it.text;
+        g.appendChild(o);
+      });
+      sel.appendChild(g);
+    }
+    addGroup('内置模板', GZ.TEMPLATES.map(function (t) {
+      return { value: 'builtin:' + t.key, text: t.name };
+    }));
+    /* 浏览器缓存中的项目直接出现在「新建」旁的下拉里，即用户认知中的项目列表 */
+    addGroup('我的项目', GZ.Store.listProjects().map(function (p) {
+      return { value: 'project:' + p.id, text: p.name + ' · ' + p.doc.grid.rows + '×' + p.doc.grid.cols };
+    }));
+    addGroup('自定义模板', customTemplates().map(function (t) {
+      return { value: 'custom:' + t.name, text: t.name + '（自定义）' };
+    }));
+    if (GZ.Store.listProjects().length) {
+      addGroup('项目操作', [{ value: 'action:delete', text: '删除当前项目…' }]);
+    }
+    function hasValue(v) {
+      return Array.prototype.some.call(sel.options, function (o) { return o.value === v; });
+    }
+    var current = state.doc && state.doc.projectId ? 'project:' + state.doc.projectId : '';
+    if (previous && previous.indexOf('action:') !== 0 && hasValue(previous)) sel.value = previous;
+    else if (current && hasValue(current)) sel.value = current;
+    else sel.value = 'builtin:tianzi';
   }
 
   /* 自动纸张：宽高只读展示，随网格 / 页边距实时更新 */
@@ -471,10 +559,17 @@
     $('btnNew').addEventListener('click', function () {
       var v = $('templateSelect').value;
       var next;
+      if (v === 'action:delete') { deleteCurrentProject(); return; }
       if (v.indexOf('builtin:') === 0) next = GZ.newDoc(v.slice(8));
-      else {
+      else if (v.indexOf('project:') === 0) {
+        var saved = GZ.Store.getProject(v.slice(8));
+        if (!saved) { toast('该项目已不存在'); refreshTemplateOptions(); return; }
+        replaceDoc(saved);
+        toast('已打开项目：' + saved.name);
+        return;
+      } else {
         var t = customTemplates().filter(function (x) { return 'custom:' + x.name === v; })[0];
-        next = t ? GZ.normalizeDoc(t.doc) : GZ.newDoc('note');
+        next = t ? GZ.normalizeDoc(t.doc) : GZ.newDoc('tianzi');
       }
       replaceDoc(next);
       toast('已从模板新建：' + next.name);
@@ -494,6 +589,7 @@
       this.value = '';
     });
     $('btnSave').addEventListener('click', saveProject);
+    $('btnDeleteProject').addEventListener('click', deleteCurrentProject);
     $('btnUndo').addEventListener('click', undo);
     $('btnRedo').addEventListener('click', redo);
 
@@ -988,6 +1084,12 @@
     lockPageScroll();
     state.doc = GZ.Store.load();
     if (!state.doc.overrides) state.doc.overrides = {};
+    if (!state.doc.projectId) state.doc.projectId = GZ.newProjectId();
+    var bootProjects = GZ.Store.listProjects();
+    /* 活动槽中的项目若已被其他标签页删除，直接切到现存项目，不重新注册 */
+    if (bootProjects.length && !GZ.Store.getProject(state.doc.projectId)) {
+      state.doc = GZ.clone(bootProjects[0].doc);
+    }
     markSaved();
     initControls();
     recompute();
@@ -1001,19 +1103,25 @@
     renderStats();
     if (GZ.UI) GZ.UI.syncTabs();
     GZ.FONTS.forEach(function (f) { if (f.local) loadLocalFont(f.value, true); });
+    syncProjectList(true, bootProjects.length === 0);
     setStatus('已就绪 · 本地自动保存');
   }
 
-  /* 刷新 / 关闭标签页时，如有未导出 JSON 的修改则调用浏览器原生确认框 */
-  window.addEventListener('beforeunload', function (e) {
-    if (!isDirty()) return;
-    e.preventDefault();
-    e.returnValue = '';
-    return '';
-  });
+  /* 项目实时保存在浏览器本地缓存，刷新 / 关闭标签页无需离开确认框 */
+  /* 其他标签页修改项目清单时同步下拉；若当前项目被删则立即切换，防止复活 */
+  if (window.addEventListener) {
+    window.addEventListener('storage', function (e) {
+      if (e && e.key && e.key !== GZ.PROJECTS_KEY) return;
+      if (!state.doc) return;
+      if (ensureCurrentProject()) return;
+      refreshTemplateOptions();
+    });
+  }
 
   state.isDirty = isDirty;
   state.markSaved = markSaved;
+  state.deleteCurrentProject = deleteCurrentProject;
+  state.syncProjectList = syncProjectList;
   GZ.app = state;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

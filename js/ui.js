@@ -240,6 +240,7 @@
 
   GZ.UI = {
     openModal: openModal,
+    closeModal: closeModal,
     confirm: confirmModal,
     syncTabs: syncTabs,
     hideTooltip: hideTooltip

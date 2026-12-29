@@ -19,7 +19,76 @@
     }
   }
 
+  /* 浏览器缓存中的项目清单（与当前打开文档的自动保存槽分开）：
+   * 每个新建 / 保存的项目都以独立条目留存，可在「项目列表」中查看与切换。 */
+  GZ.PROJECTS_KEY = 'gezhi-workshop/projects/v1';
+  GZ.newProjectId = function () {
+    return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  };
+  function readProjects() {
+    try {
+      var list = JSON.parse(window.localStorage.getItem(GZ.PROJECTS_KEY) || '[]');
+      if (!Array.isArray(list)) return [];
+      return list.filter(function (it) {
+        return it && typeof it === 'object' && typeof it.id === 'string' && it.doc;
+      });
+    } catch (e) { return []; }
+  }
+
   GZ.Store = {
+    listProjects: function () {
+      return readProjects().map(function (it) {
+        return {
+          id: it.id,
+          name: typeof it.name === 'string' ? it.name : '未命名文档',
+          updatedAt: Number(it.updatedAt) || 0,
+          doc: GZ.normalizeDoc(it.doc)
+        };
+      }).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+    },
+
+    getProject: function (id) {
+      var hit = readProjects().filter(function (it) { return it.id === id; })[0];
+      return hit ? GZ.normalizeDoc(hit.doc) : null;
+    },
+
+    /* opts.onlyIfExists：仅更新清单中已存在的同 ID 条目，不新建。
+     * 自动保存走此模式，避免其他标签页删除项目后被当前页复活。 */
+    saveProject: function (doc, opts) {
+      var id = typeof doc.projectId === 'string' && doc.projectId ? doc.projectId : GZ.newProjectId();
+      doc.projectId = id;
+      var raw = readProjects();
+      var exists = raw.some(function (it) { return it.id === id; });
+      if (opts && opts.onlyIfExists && !exists) {
+        return { ok: true, id: id, count: raw.length, skipped: true };
+      }
+      var list = raw.filter(function (it) { return it.id !== id; });
+      list.unshift({
+        id: id,
+        name: String(doc.name || '未命名文档'),
+        updatedAt: Date.now(),
+        doc: GZ.clone(doc)
+      });
+      try {
+        window.localStorage.setItem(GZ.PROJECTS_KEY, JSON.stringify(list));
+        return { ok: true, id: id, count: list.length };
+      } catch (e) {
+        console.warn('项目清单写入失败', e);
+        return { ok: false, id: id, count: list.length };
+      }
+    },
+
+    deleteProject: function (id) {
+      var list = readProjects().filter(function (it) { return it.id !== id; });
+      try {
+        window.localStorage.setItem(GZ.PROJECTS_KEY, JSON.stringify(list));
+        return true;
+      } catch (e) {
+        console.warn('项目清单删除失败', e);
+        return false;
+      }
+    },
+
     load: function () {
       try {
         var raw = window.localStorage.getItem(GZ.STORAGE_KEY);
@@ -27,8 +96,8 @@
       } catch (e) {
         console.warn('本地存储读取失败', e);
       }
-      /* 首次打开（无本地存档）给一张空白网格，不再塞「留言条」示例内容 */
-      return GZ.newDoc('blank');
+      /* 首次打开（无本地存档）给一张空白田字格，不再塞示例内容 */
+      return GZ.newDoc('tianzi');
     },
 
     save: function (doc) {

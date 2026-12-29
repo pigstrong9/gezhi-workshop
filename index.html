@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>格纸工坊 · 离线网格文档编辑器</title>
   <link rel="stylesheet" href="vendor/heroui/heroui.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261224a">
+  <link rel="stylesheet" href="css/style.css?v=20261229g">
 </head>
 <body>
 
@@ -17,7 +17,10 @@
     <button id="btnNew" class="button button--secondary button--sm" title="从模板新建文档">新建</button>
     <select id="templateSelect" class="sel input" title="选择模板"></select>
     <button id="btnOpen" class="button button--secondary button--sm" title="导入 JSON 项目">打开项目</button>
-    <button id="btnSave" class="button button--secondary button--sm" title="导出 JSON 项目">保存项目</button>
+    <button id="btnSave" class="button button--secondary button--sm" title="保存到浏览器本地缓存">保存项目</button>
+    <button id="btnDeleteProject" class="button button--ghost button--icon-only button--sm" title="删除当前项目" aria-label="删除当前项目" data-tooltip="删除当前项目">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10M8.5 9v4M11.5 9v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <span class="divider" aria-hidden="true"></span>
     <button id="btnUndo" class="button button--ghost button--icon-only button--sm" aria-label="撤销" data-tooltip="撤销 Ctrl+Z">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 4 8l3.5 3.5M4 8h7.2a4.8 4.8 0 0 1 0 9.6H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -339,13 +342,13 @@
 </dialog>
 <div id="gzTooltip" class="tooltip gz-tooltip" role="tooltip" hidden></div>
 
-<script src="js/constants.js?v=20261224a"></script>
-<script src="js/store.js?v=20261224a"></script>
-<script src="js/layout.js?v=20261224a"></script>
-<script src="js/render.js?v=20261224a"></script>
-<script src="js/zip.js?v=20261224a"></script>
-<script src="js/export.js?v=20261224a"></script>
-<script src="js/ui.js?v=20261224a"></script>
-<script src="js/app.js?v=20261224a"></script>
+<script src="js/constants.js?v=20261229g"></script>
+<script src="js/store.js?v=20261229g"></script>
+<script src="js/layout.js?v=20261229g"></script>
+<script src="js/render.js?v=20261229g"></script>
+<script src="js/zip.js?v=20261229g"></script>
+<script src="js/export.js?v=20261229g"></script>
+<script src="js/ui.js?v=20261229g"></script>
+<script src="js/app.js?v=20261229g"></script>
 </body>
 </html>

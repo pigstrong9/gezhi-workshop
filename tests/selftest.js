@@ -36,12 +36,14 @@
     }), '边框数=' + rects1 + '，期望=' + (d1.grid.rows * d1.grid.cols));
     check('T1 SVG 可渲染', GZ.Render.toSVG(L1, 0).indexOf('<svg') === 0);
 
-    /* 默认文档：首次打开是一张空白网格，且默认保留空行 */
+    /* 默认文档：首次打开是一张空白田字格，且默认保留空行 */
     var rawBackup = localStorage.getItem(GZ.STORAGE_KEY);
     localStorage.removeItem(GZ.STORAGE_KEY);
     var fresh = GZ.Store.load();
-    check('T1 首次打开为空白文档', fresh.content === '' && fresh.grid.rows === 13 && fresh.grid.cols === 14,
-      'content=' + JSON.stringify(fresh.content) + ' 网格=' + fresh.grid.rows + '×' + fresh.grid.cols);
+    check('T1 首次打开为空白田字格', fresh.content === '' && fresh.grid.mode === 'tianzi' &&
+      fresh.grid.rows === 12 && fresh.grid.cols === 7,
+      'content=' + JSON.stringify(fresh.content) + ' 网格=' + fresh.grid.rows + '×' + fresh.grid.cols +
+      ' 类型=' + fresh.grid.mode);
     check('T1 默认保留空行', fresh.layout.preserveBlankLines === true);
     if (rawBackup !== null) localStorage.setItem(GZ.STORAGE_KEY, rawBackup);
 
@@ -238,6 +240,45 @@
     check('T13 合并格不画辅助线', guideB.length === (9 - 1) * 2, '辅助线=' + guideB.length);
     var d13n = GZ.clone(d13); d13n.grid.mode = 'evil';
     check('T13 非法网格类型回落', GZ.normalizeDoc(d13n).grid.mode === 'rect');
+
+    /* ---- 测试 14：内置模板清单与课文本 ---- */
+    var keys = GZ.TEMPLATES.map(function (t) { return t.key; });
+    check('T14 内置模板仅田字格与课文本', keys.join(',') === 'tianzi,lesson', keys.join(','));
+    var dAct = GZ.newDoc('action');
+    var d14 = GZ.newDoc('lesson');
+    check('T14 课文本以连续动作描写为底座',
+      d14.name === '课文本' && d14.template === 'lesson' &&
+      d14.grid.rows === dAct.grid.rows && d14.grid.cols === dAct.grid.cols &&
+      d14.grid.cellW === dAct.grid.cellW && d14.grid.cellH === dAct.grid.cellH &&
+      d14.grid.mode === dAct.grid.mode && d14.grid.rowGap === dAct.grid.rowGap &&
+      d14.page.width === dAct.page.width && d14.page.height === dAct.page.height &&
+      d14.layout.preserveBlankLines === dAct.layout.preserveBlankLines);
+    check('T14 课文本内容空白且字号 18', d14.content === '' && d14.text.fontSize === 18 &&
+      d14.placements.length === 0 && d14.merges.length === 0,
+      '字号=' + d14.text.fontSize + ' 内容长度=' + d14.content.length);
+    check('T14 课文本布局可渲染', GZ.Render.toSVG(GZ.Layout.build(d14), 0).indexOf('<svg') === 0);
+
+    /* ---- 测试 15：浏览器缓存项目清单 ---- */
+    var oldProjects = localStorage.getItem(GZ.PROJECTS_KEY);
+    localStorage.removeItem(GZ.PROJECTS_KEY);
+    var pa = GZ.newDoc('tianzi'); pa.name = '冲刺冲刺吃';
+    var pb = GZ.newDoc('lesson'); pb.name = '课文本练习';
+    var r1 = GZ.Store.saveProject(pa);
+    var r2 = GZ.Store.saveProject(pb);
+    var plist = GZ.Store.listProjects();
+    check('T15 新建项目逐个入缓存清单', r1.ok && r2.ok && plist.length === 2 &&
+      plist.map(function (x) { return x.name; }).sort().join(',') === '冲刺冲刺吃,课文本练习',
+      '数量=' + plist.length);
+    check('T15 项目 ID 可随文档归一化保留',
+      typeof pa.projectId === 'string' && GZ.normalizeDoc(pa).projectId === pa.projectId);
+    pa.name = '冲刺冲刺吃（改名）';
+    var r3 = GZ.Store.saveProject(pa);
+    check('T15 同名 ID 更新不产生重复条目', r3.ok && r3.count === 2 &&
+      GZ.Store.getProject(pa.projectId).name === '冲刺冲刺吃（改名）');
+    check('T15 删除项目', GZ.Store.deleteProject(pb.projectId) &&
+      GZ.Store.listProjects().length === 1 && GZ.Store.getProject(pb.projectId) === null);
+    if (oldProjects === null) localStorage.removeItem(GZ.PROJECTS_KEY);
+    else localStorage.setItem(GZ.PROJECTS_KEY, oldProjects);
   } catch (e) {
     results.push({ name: '自检执行异常', ok: false, detail: e.message + '\n' + e.stack });
   }

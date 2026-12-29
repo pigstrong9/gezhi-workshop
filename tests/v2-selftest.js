@@ -639,6 +639,11 @@
         if (/\b(fetch|XMLHttpRequest|importScripts|navigator\.sendBeacon)\s*\(/.test(code)) netCalls.push(n);
       });
       check('运行时无网络请求代码', netCalls.length === 0, netCalls.join(','));
+      var appCode = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');
+      check('项目删除入口存在',
+        /id="btnDeleteProject"/.test(html) &&
+        /action:delete/.test(appCode) &&
+        /function deleteCurrentProject/.test(appCode));
     }
   } catch (e) {
     results.push({ name: 'V2 自检执行异常', ok: false, detail: e.message + '\n' + e.stack });

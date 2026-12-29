@@ -50,6 +50,8 @@ global.atob = global.atob || function (s) { return Buffer.from(s, 'base64').toSt
 });
 require('./selftest.js');
 require('./v2-selftest.js');
+require('./project-delete-selftest.js');
 console.log(outEls.out.textContent);
 console.log(outEls.out2.textContent);
-if (/\[FAIL\]/.test(outEls.out.textContent + outEls.out2.textContent)) process.exitCode = 1;
+console.log(outEls.out3.textContent);
+if (/\[FAIL\]/.test(outEls.out.textContent + outEls.out2.textContent + outEls.out3.textContent)) process.exitCode = 1;
