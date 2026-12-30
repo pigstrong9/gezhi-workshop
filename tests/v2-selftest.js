@@ -645,7 +645,7 @@
         /action:delete/.test(appCode) &&
         /function deleteCurrentProject/.test(appCode));
       check('符号栏入口存在',
-        /id="symbolBar"[\s\S]*id="symbolToggle"[\s\S]*id="symbolTabs"[\s\S]*id="symbolItems"[\s\S]*id="contentInput"/.test(html) &&
+        /id="symbolBar"[\s\S]*id="symbolToggle"[\s\S]*id="symbolTabs"[\s\S]*id="symbolSubtabs"[\s\S]*id="symbolItems"[\s\S]*id="contentInput"/.test(html) &&
         /function initSymbols/.test(appCode) &&
         /\.symbol-bar\.is-collapsed/.test(fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8')));
     }

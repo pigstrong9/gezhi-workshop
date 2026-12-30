@@ -283,10 +283,21 @@
     /* ---- 测试 16：符号栏数据与光标插入 ---- */
     var cats = GZ.SYMBOL_CATEGORIES || [];
     check('T16 符号分类完整且非空', cats.length >= 6 &&
-      cats.every(function (c) { return c.items.length >= 10; }), '分类=' + cats.length);
+      cats.every(function (c) {
+        return (c.items && c.items.length >= 10) || (c.groups && c.groups.length >= 2);
+      }), '分类=' + cats.length);
+    var allSymbols = cats.reduce(function (acc, c) {
+      return acc.concat(c.items || [], (c.groups || []).reduce(function (g, x) {
+        return g.concat(x.items);
+      }, []));
+    }, []);
     check('T16 常用符号覆盖', ['①', '，', '×', '℃', 'ā', '★'].every(function (s) {
-      return cats.some(function (c) { return c.items.indexOf(s) >= 0; });
+      return allSymbols.indexOf(s) >= 0;
     }));
+    check('T16 序号符号扩充（带圈/括号/罗马/汉字）',
+      ['⓪', '①', '⑳', '㉑', '㊿', '⓫', '❿', '⑴', '⒇', '⒈', '㈠', 'Ⅰ', 'Ⅻ', 'ⅻ', '㊀', '壹']
+        .every(function (s) { return allSymbols.indexOf(s) >= 0; }) &&
+      allSymbols.length >= 180, '符号总数=' + allSymbols.length);
     var ins1 = GZ.insertSymbol('语文', 1, 1, '①');
     check('T16 光标处插入符号', ins1.text === '语①文' && ins1.caret === 2, ins1.text + ' / ' + ins1.caret);
     var ins2 = GZ.insertSymbol('abcde', 1, 3, '×');

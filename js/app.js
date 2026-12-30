@@ -801,7 +801,7 @@
     } catch (e) {}
   }
   function initSymbols() {
-    var bar = $('symbolBar'), tabs = $('symbolTabs'), items = $('symbolItems');
+    var bar = $('symbolBar'), tabs = $('symbolTabs'), subTabs = $('symbolSubtabs'), items = $('symbolItems');
     if (!bar || !tabs || !items) return;
     var toggle = $('symbolToggle');
     function setCollapsed(collapsed) {
@@ -816,21 +816,58 @@
       });
     }
     var active = GZ.SYMBOL_CATEGORIES[0].key;
+    var firstCat = GZ.SYMBOL_CATEGORIES[0];
+    var activeGroup = firstCat.groups ? firstCat.groups[0].label : '';
     function categories() {
       var recent = recentSymbols();
       return (recent.length ? [{ key: '最近', items: recent }] : []).concat(GZ.SYMBOL_CATEGORIES);
     }
+    function activeCategory() {
+      return categories().filter(function (c) { return c.key === active; })[0];
+    }
+    function activeItems() {
+      var cat = activeCategory();
+      if (!cat) return [];
+      if (cat.groups) {
+        var g = cat.groups.filter(function (x) { return x.label === activeGroup; })[0] || cat.groups[0];
+        activeGroup = g.label;
+        return g.items;
+      }
+      return cat.items || [];
+    }
+    function renderSubTabs() {
+      if (!subTabs) return;
+      var cat = activeCategory();
+      var groups = cat && cat.groups ? cat.groups : null;
+      subTabs.hidden = !groups;
+      subTabs.innerHTML = '';
+      if (!groups) return;
+      groups.forEach(function (g) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'symbol-subtab';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', g.label === activeGroup ? 'true' : 'false');
+        btn.textContent = g.label;
+        btn.addEventListener('click', function () {
+          activeGroup = g.label;
+          renderSubTabs();
+          renderItems();
+        });
+        subTabs.appendChild(btn);
+      });
+    }
     function renderItems() {
       items.innerHTML = '';
-      var cat = categories().filter(function (c) { return c.key === active; })[0];
-      if (!cat || !cat.items.length) {
+      var list = activeItems();
+      if (!list.length) {
         var empty = document.createElement('span');
         empty.className = 'symbol-empty';
         empty.textContent = '暂无最近符号';
         items.appendChild(empty);
         return;
       }
-      cat.items.forEach(function (sym) {
+      list.forEach(function (sym) {
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'symbol-btn';
@@ -862,11 +899,18 @@
         btn.setAttribute('role', 'tab');
         btn.setAttribute('aria-selected', c.key === active ? 'true' : 'false');
         btn.textContent = c.key;
-        btn.addEventListener('click', function () { active = c.key; renderTabs(); renderItems(); });
+        btn.addEventListener('click', function () {
+          active = c.key;
+          activeGroup = c.groups ? c.groups[0].label : '';
+          renderTabs();
+          renderSubTabs();
+          renderItems();
+        });
         tabs.appendChild(btn);
       });
     }
     renderTabs();
+    renderSubTabs();
     renderItems();
   }
 

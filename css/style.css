@@ -417,6 +417,22 @@ a.button { display: inline-flex; text-decoration: none; }
   border-color: var(--border); background: var(--surface);
   color: var(--foreground); font-weight: 600;
 }
+.symbol-subtabs {
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  margin-bottom: 6px; padding-bottom: 2px; border-bottom: 1px dashed var(--border);
+}
+.symbol-subtabs::-webkit-scrollbar { display: none; }
+.symbol-subtabs[hidden] { display: none; }
+.symbol-subtab {
+  flex: 0 0 auto; padding: 2px 8px;
+  border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--muted);
+  font-size: 11px; line-height: 1.5; cursor: pointer;
+}
+.symbol-subtab[aria-selected="true"] {
+  border-color: var(--border); background: var(--surface);
+  color: var(--foreground); font-weight: 600;
+}
 .symbol-items {
   display: flex; flex-wrap: wrap; gap: 3px;
   max-height: 76px; overflow-y: auto;
@@ -639,6 +655,7 @@ a.button { display: inline-flex; text-decoration: none; }
     min-height: calc(var(--spacing, .25rem) * 8);
     padding: 4px 10px; font-size: var(--text-sm, .875rem);
   }
+  .symbol-subtab { min-height: calc(var(--spacing, .25rem) * 8); padding: 4px 10px; font-size: var(--text-xs, .75rem); }
   .symbol-items { gap: 4px; max-height: 80px; }
   .symbol-btn {
     width: calc(var(--spacing, .25rem) * 9);

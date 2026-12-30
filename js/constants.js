@@ -288,9 +288,29 @@
   };
 
   /* 符号栏分类：与 WPS「符号」面板一致的分类思路，面向小学语数作业常用符号 */
+  function charRange(from, to) {
+    var out = [];
+    for (var cp = from; cp <= to; cp++) out.push(String.fromCharCode(cp));
+    return out;
+  }
   GZ.SYMBOL_CATEGORIES = [
-    { key: '序号', items: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩',
-      '⑴', '⑵', '⑶', '⑷', '⑸', '⒈', '⒉', '⒊', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', '❶', '❷', '❸'] },
+    { key: '序号', groups: [
+      { label: '带圈', items: ['⓪'].concat(
+        charRange(0x2460, 0x2473),   /* ①-⑳ */
+        charRange(0x3251, 0x325F),   /* ㉑-㉟ */
+        charRange(0x32B1, 0x32BF),   /* ㊱-㊿ */
+        charRange(0x24EB, 0x24F4),   /* ⓫-⓴ */
+        charRange(0x2776, 0x277F)    /* ❶-❿ */
+      ) },
+      { label: '括号', items: charRange(0x2474, 0x2487) /* ⑴-⒇ */
+        .concat(charRange(0x2488, 0x249B),              /* ⒈-⒛ */
+          charRange(0x3220, 0x3229)) },                 /* ㈠-㈩ */
+      { label: '罗马', items: charRange(0x2160, 0x216B) /* Ⅰ-Ⅻ */
+        .concat(charRange(0x2170, 0x217B)) },           /* ⅰ-ⅻ */
+      { label: '汉字', items: ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+        .concat(charRange(0x3280, 0x3289),              /* ㊀-㊉ */
+          ['壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖', '拾']) }
+    ] },
     { key: '标点', items: ['，', '。', '、', '；', '：', '？', '！', '“', '”', '‘', '’',
       '（', '）', '《', '》', '〈', '〉', '【', '】', '—', '…', '·', '～', '￥', '％', '＃', '＆', '＠'] },
     { key: '数学', items: ['＋', '－', '×', '÷', '＝', '≠', '＜', '＞', '≤', '≥', '≈',
