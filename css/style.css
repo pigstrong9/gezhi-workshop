@@ -391,9 +391,19 @@ a.button { display: inline-flex; text-decoration: none; }
   padding: 6px 10px 8px;
   background: var(--surface-secondary);
 }
+.symbol-tabs-row { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.symbol-toggle {
+  flex: 0 0 auto; padding: 3px 8px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--foreground);
+  font-size: 11.5px; font-weight: 600; line-height: 1.5; cursor: pointer;
+}
+.symbol-toggle::after { content: ' ▾'; color: var(--muted); }
+.symbol-bar.is-collapsed .symbol-toggle::after { content: ' ▸'; }
+.symbol-bar.is-collapsed .symbol-items { display: none; }
 .symbol-tabs {
   display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
-  margin-bottom: 6px;
+  min-width: 0; flex: 1 1 auto;
 }
 .symbol-tabs::-webkit-scrollbar { display: none; }
 .symbol-tab {
@@ -623,6 +633,18 @@ a.button { display: inline-flex; text-decoration: none; }
   .page-label { font-size: var(--text-xs, .75rem); }
 
   /* 编辑面板 */
+  /* 符号栏：默认收起不占空间；展开后按 HeroUI 移动端 sm 触控尺寸（36px = 9×spacing） */
+  .symbol-bar { padding: 6px calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left)); }
+  .symbol-toggle, .symbol-tab {
+    min-height: calc(var(--spacing, .25rem) * 8);
+    padding: 4px 10px; font-size: var(--text-sm, .875rem);
+  }
+  .symbol-items { gap: 4px; max-height: 80px; }
+  .symbol-btn {
+    width: calc(var(--spacing, .25rem) * 9);
+    height: calc(var(--spacing, .25rem) * 9);
+    font-size: 18px;
+  }
   #contentInput {
     min-height: 42vh; min-height: 42dvh; padding: 14px;
     font-size: var(--text-base, 1rem); line-height: 1.85;

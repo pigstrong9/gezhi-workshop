@@ -801,8 +801,20 @@
     } catch (e) {}
   }
   function initSymbols() {
-    var tabs = $('symbolTabs'), items = $('symbolItems');
-    if (!tabs || !items) return;
+    var bar = $('symbolBar'), tabs = $('symbolTabs'), items = $('symbolItems');
+    if (!bar || !tabs || !items) return;
+    var toggle = $('symbolToggle');
+    function setCollapsed(collapsed) {
+      bar.classList.toggle('is-collapsed', collapsed);
+      if (toggle) toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+    /* 手机默认收起，避免符号栏挤占正文输入空间；桌面默认展开 */
+    setCollapsed(isMobileLayout());
+    if (toggle) {
+      toggle.addEventListener('click', function () {
+        setCollapsed(!bar.classList.contains('is-collapsed'));
+      });
+    }
     var active = GZ.SYMBOL_CATEGORIES[0].key;
     function categories() {
       var recent = recentSymbols();
