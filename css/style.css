@@ -384,6 +384,42 @@ a.button { display: inline-flex; text-decoration: none; }
 .select-mode .paper svg rect[data-r] { cursor: crosshair; }
 .paper svg rect.cell-selected { fill: rgba(47, 111, 176, .16); }
 
+/* ---------- 右侧编辑：符号栏 ---------- */
+.symbol-bar {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border);
+  padding: 6px 10px 8px;
+  background: var(--surface-secondary);
+}
+.symbol-tabs {
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  margin-bottom: 6px;
+}
+.symbol-tabs::-webkit-scrollbar { display: none; }
+.symbol-tab {
+  flex: 0 0 auto; padding: 3px 8px;
+  border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--muted);
+  font-size: 11.5px; line-height: 1.5; cursor: pointer;
+}
+.symbol-tab:hover { background: var(--surface); color: var(--foreground); }
+.symbol-tab[aria-selected="true"] {
+  border-color: var(--border); background: var(--surface);
+  color: var(--foreground); font-weight: 600;
+}
+.symbol-items {
+  display: flex; flex-wrap: wrap; gap: 3px;
+  max-height: 76px; overflow-y: auto;
+}
+.symbol-btn {
+  width: 26px; height: 26px; padding: 0;
+  border: 1px solid transparent; border-radius: 6px;
+  background: var(--surface); color: var(--foreground);
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+.symbol-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.symbol-empty { font-size: 11.5px; color: var(--muted); padding: 4px 2px; }
+
 /* ---------- 右侧编辑 ---------- */
 #contentInput {
   flex: 1; min-height: 140px; resize: none;

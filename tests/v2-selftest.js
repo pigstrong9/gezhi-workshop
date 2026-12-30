@@ -644,6 +644,9 @@
         /id="btnDeleteProject"/.test(html) &&
         /action:delete/.test(appCode) &&
         /function deleteCurrentProject/.test(appCode));
+      check('符号栏入口存在',
+        /id="symbolBar"[\s\S]*id="symbolTabs"[\s\S]*id="symbolItems"[\s\S]*id="contentInput"/.test(html) &&
+        /function initSymbols/.test(appCode));
     }
   } catch (e) {
     results.push({ name: 'V2 自检执行异常', ok: false, detail: e.message + '\n' + e.stack });

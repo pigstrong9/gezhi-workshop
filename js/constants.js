@@ -287,5 +287,37 @@
     return d;
   };
 
+  /* 符号栏分类：与 WPS「符号」面板一致的分类思路，面向小学语数作业常用符号 */
+  GZ.SYMBOL_CATEGORIES = [
+    { key: '序号', items: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩',
+      '⑴', '⑵', '⑶', '⑷', '⑸', '⒈', '⒉', '⒊', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', '❶', '❷', '❸'] },
+    { key: '标点', items: ['，', '。', '、', '；', '：', '？', '！', '“', '”', '‘', '’',
+      '（', '）', '《', '》', '〈', '〉', '【', '】', '—', '…', '·', '～', '￥', '％', '＃', '＆', '＠'] },
+    { key: '数学', items: ['＋', '－', '×', '÷', '＝', '≠', '＜', '＞', '≤', '≥', '≈',
+      '±', '√', '∞', '∑', '∫', '°', '′', '″', '‰', '½', '¼', '¾', '∵', '∴', '⊥', '∥'] },
+    { key: '单位', items: ['㎡', '㎝', '㎜', '㎞', '㎏', 'ɡ', '㎎', '㎖', '㎗', '℃', '℉',
+      '¥', '$', '€', '£', 'm²', 'cm', 'mm', 'kg', 'km', 'mL'] },
+    { key: '字母', items: ['ā', 'á', 'ǎ', 'à', 'ē', 'é', 'ě', 'è', 'ī', 'í', 'ǐ', 'ì',
+      'ō', 'ó', 'ǒ', 'ò', 'ū', 'ú', 'ǔ', 'ù', 'ǖ', 'ǘ', 'ǚ', 'ǜ',
+      'α', 'β', 'γ', 'δ', 'θ', 'λ', 'μ', 'π', 'ρ', 'σ', 'φ', 'ω', 'Δ', 'Θ', 'Π', 'Σ', 'Ω'] },
+    { key: '图形', items: ['→', '←', '↑', '↓', '↔', '★', '☆', '●', '○', '■', '□',
+      '▲', '△', '♥', '♦', '♣', '♠', '✓', '✗', '✦', '※', '§', '¶'] }
+  ];
+  GZ.RECENT_SYMBOLS_KEY = '{{SECRET_9w8k3m2q}}';
+
+  /* 在文本指定区间插入符号；返回新文本与新光标位置（UTF-16 偏移，与 textarea 一致） */
+  GZ.insertSymbol = function (text, start, end, symbol) {
+    var s = String(text || '');
+    var a = clampIndex(start, s.length);
+    var b = clampIndex(end, s.length);
+    if (b < a) { var t = a; a = b; b = t; }
+    var sym = String(symbol || '');
+    return { text: s.slice(0, a) + sym + s.slice(b), caret: a + sym.length };
+  };
+  function clampIndex(v, max) {
+    var n = Number(v);
+    return isFinite(n) ? Math.max(0, Math.min(max, Math.floor(n))) : 0;
+  }
+
   GZ.clone = function (obj) { return JSON.parse(JSON.stringify(obj)); };
 })();

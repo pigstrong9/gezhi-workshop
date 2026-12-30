@@ -778,9 +778,84 @@
       else if (k === 's') { e.preventDefault(); saveProject(); }
     });
 
+    initSymbols();
     initCellEditor();
     initPreviewClicks();
     initMobileTabs();
+  }
+
+  /* ---------------- 符号栏（WPS 风格分类 + 光标处插入） ---------------- */
+  function recentSymbols() {
+    try {
+      var list = JSON.parse(window.localStorage.getItem(GZ.RECENT_SYMBOLS_KEY) || '[]');
+      return Array.isArray(list)
+        ? list.filter(function (s) { return typeof s === 'string' && s; }).slice(0, 24)
+        : [];
+    } catch (e) { return []; }
+  }
+  function rememberSymbol(sym) {
+    var list = recentSymbols().filter(function (s) { return s !== sym; });
+    list.unshift(sym);
+    try {
+      window.localStorage.setItem(GZ.RECENT_SYMBOLS_KEY, JSON.stringify(list.slice(0, 24)));
+    } catch (e) {}
+  }
+  function initSymbols() {
+    var tabs = $('symbolTabs'), items = $('symbolItems');
+    if (!tabs || !items) return;
+    var active = GZ.SYMBOL_CATEGORIES[0].key;
+    function categories() {
+      var recent = recentSymbols();
+      return (recent.length ? [{ key: '最近', items: recent }] : []).concat(GZ.SYMBOL_CATEGORIES);
+    }
+    function renderItems() {
+      items.innerHTML = '';
+      var cat = categories().filter(function (c) { return c.key === active; })[0];
+      if (!cat || !cat.items.length) {
+        var empty = document.createElement('span');
+        empty.className = 'symbol-empty';
+        empty.textContent = '暂无最近符号';
+        items.appendChild(empty);
+        return;
+      }
+      cat.items.forEach(function (sym) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'symbol-btn';
+        btn.textContent = sym;
+        btn.title = '插入 ' + sym;
+        btn.setAttribute('aria-label', '插入 ' + sym);
+        btn.addEventListener('click', function () {
+          var ta = $('contentInput');
+          var start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+          var end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start;
+          var res = GZ.insertSymbol(ta.value, start, end, sym);
+          ta.focus();
+          ta.value = res.text;
+          try { ta.setSelectionRange(res.caret, res.caret); } catch (e) {}
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+          var hadRecent = recentSymbols().length > 0;
+          rememberSymbol(sym);
+          if (active !== '最近' || !hadRecent) renderTabs();
+        });
+        items.appendChild(btn);
+      });
+    }
+    function renderTabs() {
+      tabs.innerHTML = '';
+      categories().forEach(function (c) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'symbol-tab';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', c.key === active ? 'true' : 'false');
+        btn.textContent = c.key;
+        btn.addEventListener('click', function () { active = c.key; renderTabs(); renderItems(); });
+        tabs.appendChild(btn);
+      });
+    }
+    renderTabs();
+    renderItems();
   }
 
   /* ---------------- 缩放与移动端布局 ---------------- */

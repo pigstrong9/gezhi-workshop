@@ -279,6 +279,20 @@
       GZ.Store.listProjects().length === 1 && GZ.Store.getProject(pb.projectId) === null);
     if (oldProjects === null) localStorage.removeItem(GZ.PROJECTS_KEY);
     else localStorage.setItem(GZ.PROJECTS_KEY, oldProjects);
+
+    /* ---- 测试 16：符号栏数据与光标插入 ---- */
+    var cats = GZ.SYMBOL_CATEGORIES || [];
+    check('T16 符号分类完整且非空', cats.length >= 6 &&
+      cats.every(function (c) { return c.items.length >= 10; }), '分类=' + cats.length);
+    check('T16 常用符号覆盖', ['①', '，', '×', '℃', 'ā', '★'].every(function (s) {
+      return cats.some(function (c) { return c.items.indexOf(s) >= 0; });
+    }));
+    var ins1 = GZ.insertSymbol('语文', 1, 1, '①');
+    check('T16 光标处插入符号', ins1.text === '语①文' && ins1.caret === 2, ins1.text + ' / ' + ins1.caret);
+    var ins2 = GZ.insertSymbol('abcde', 1, 3, '×');
+    check('T16 选中文本替换为符号', ins2.text === 'a×de' && ins2.caret === 2, ins2.text + ' / ' + ins2.caret);
+    var ins3 = GZ.insertSymbol('abc', 99, 99, '☆');
+    check('T16 越界光标钳制到末尾', ins3.text === 'abc☆' && ins3.caret === 4, ins3.text);
   } catch (e) {
     results.push({ name: '自检执行异常', ok: false, detail: e.message + '\n' + e.stack });
   }
