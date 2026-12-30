@@ -74,7 +74,8 @@
     clearTimeout(projectSyncTimer);
     if (!state.doc) return;
     if (immediate) {
-      if (ensureCurrentProject()) return;
+      /* 新建文档尚未入清单，不能被当成「已在其他标签页删除」而切走 */
+      if (!isNew && ensureCurrentProject()) return;
       GZ.Store.saveProject(state.doc, { onlyIfExists: !isNew });
       return;
     }

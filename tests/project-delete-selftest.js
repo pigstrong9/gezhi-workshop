@@ -149,6 +149,32 @@
     s6.setItems(s6.getItems().filter(function (it) { return it.id !== 'p1'; }));
     global.dispatchEvent({ type: 'storage', key: GZ.PROJECTS_KEY });
     check('多标签 storage 事件切换已删当前项目', app.doc.projectId === 'p2' && app.doc.name === '项目B', app.doc.name);
+
+    /* 新建模板：ID 尚未入清单，不得被当成「已在其他标签页删除」而切回旧项目 */
+    var s7 = setup();
+    var registered = [];
+    GZ.Store.saveProject = function (doc, opts) {
+      registered.push({ id: doc.projectId, onlyIfExists: !!(opts && opts.onlyIfExists) });
+      return { ok: true, id: doc.projectId, count: s7.getItems().length };
+    };
+    var fresh = GZ.newDoc('lesson');
+    fresh.projectId = 'p-new';
+    app.doc = fresh;
+    document.getElementById('toast').textContent = '';
+    app.syncProjectList(true, true);
+    check('新建课文本不被多标签守卫切回旧项目',
+      app.doc === fresh && app.doc.name === '课文本' && app.doc.grid.mode === 'rect' &&
+      app.doc.text.fontSize === 18 && document.getElementById('toast').textContent === '',
+      app.doc.name + ' / ' + app.doc.grid.mode + ' / ' + app.doc.text.fontSize);
+    check('新建文档以注册模式写清单',
+      registered.length === 1 && registered[0].id === 'p-new' && registered[0].onlyIfExists === false,
+      JSON.stringify(registered));
+
+    /* 两种内置模板配置确实不同 */
+    var t1 = GZ.newDoc('tianzi'), t2 = GZ.newDoc('lesson');
+    check('课文本与田字格配置不同',
+      t1.grid.mode === 'tianzi' && t1.grid.rows === 12 && t1.grid.cols === 7 &&
+      t2.grid.mode === 'rect' && t2.grid.rows === 13 && t2.grid.cols === 14 && t2.text.fontSize === 18);
   } catch (e) {
     results.push({ name: 'P2-1/多标签自检执行异常', ok: false, detail: e.message + '\n' + e.stack });
   }
